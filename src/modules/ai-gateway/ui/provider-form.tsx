@@ -533,6 +533,26 @@ function buildBuiltinToolChoiceJson(builtin?: BuiltinModel): string | undefined 
 }
 
 /**
+ * 归一化模型 ID 用于比较：转小写并移除分隔符（`-` `_` `.` 空白）。
+ *
+ * 官方模型 ID 与内置预设 ID 在分隔符写法上常不一致（如 `hy4-flash-free` 对应 `hy4flash`），
+ * 归一化后可忽略大小写与分隔符差异做精确/前缀匹配。
+ */
+function normalizeModelId(id: string): string {
+  return id.trim().toLowerCase().replace(/[-_.\s]/g, '')
+}
+
+/**
+ * 判断内置模型 ID 相对目标 ID 多出的尾部是否为版本/日期后缀（纯数字）。
+ *
+ * 仅当多余部分为纯数字时才允许「内置 ID 以目标 ID 开头」的反向匹配，
+ * 避免 `sensenova-6.8-flash` 被误匹配到 `sensenova-6.8-flash-lite` 一类不同型号变体。
+ */
+function isVersionSuffix(suffix: string): boolean {
+  return suffix.length > 0 && /^\d+$/.test(suffix)
+}
+
+/**
  * 从官方模型 ID 中提取「模型名主体」候选序列（用于截取 + 精准匹配 + 前缀收缩匹配）。
  *
  * 官方模型 ID 常见形态：
@@ -2420,46 +2440,63 @@ function ModelManagementSection({ provider, onModelDialogOpenChange }: ModelMana
   // 根据模型 ID 在全部内置模型中做匹配，返回最佳匹配项
   // 匹配流程：截取干净名称 → 候选精确匹配 → 前缀收缩（逐级去掉尾部连字符段）再精确匹配
   //          → 仍未命中时，回退到原始 ID 的完整匹配策略（精确 / 前缀最长 / 反向前缀最短 / 包含最长）
+  // 所有比较均按「归一化 ID」（小写 + 移除分隔符）进行，
+  // 以覆盖官方 ID 与内置 ID 分隔符不一致的情况（如 `hy4-flash-free` ↔ `hy4flash`）
   const findBuiltinByModelId = (modelId: string): BuiltinModel | undefined => {
-    const lower = modelId.toLowerCase()
+    const lower = modelId.trim().toLowerCase()
+    const target = normalizeModelId(lower)
+    if (!target) return undefined
+    const builtinId = (b: BuiltinModel) => normalizeModelId(b.id)
 
     // 0. 截取 + 精准匹配 + 前缀收缩：
     //    先从官方 ID 提取模型名主体（去除供应商前缀），沿「由长到短」的收缩候选中精确匹配，
     //    命中即返回，避免 "zai/glm-5.3-flash" 落入包含匹配被 "glm-5" 抢占
     for (const candidate of extractModelNameCandidates(lower)) {
-      const hit = allBuiltinModels.find((b) => b.id.toLowerCase() === candidate)
+      const normalizedCandidate = normalizeModelId(candidate)
+      const hit = allBuiltinModels.find((b) => builtinId(b) === normalizedCandidate)
       if (hit) return hit
     }
 
     // 1. 精确匹配
-    const exact = allBuiltinModels.find((b) => b.id.toLowerCase() === lower)
+    const exact = allBuiltinModels.find((b) => builtinId(b) === target)
     if (exact) return exact
 
-    // 2. modelId 以某个 builtin.id 开头（如 "gpt-4o-2024-01-01" 匹配 "gpt-4o"）。
-    //    多个候选时选最长 id，避免 "glm-5.3-flash-beta" 被 "glm-5" 抢先命中
-    const prefixes = allBuiltinModels.filter((b) => lower.startsWith(b.id.toLowerCase()))
+    // 2. modelId 以某个 builtin.id 开头（如 "hy4flash-free" 匹配 "hy4flash"、"gpt-4o-2024-01-01" 匹配 "gpt-4o"）。
+    //    多个候选时选最长 id，避免 "hy4" 抢先命中 "hy4flash"
+    const prefixes = allBuiltinModels.filter((b) => target.startsWith(builtinId(b)))
     if (prefixes.length > 0) {
-      return prefixes.sort((a, b) => b.id.length - a.id.length)[0]
+      return prefixes.sort((a, b) => builtinId(b).length - builtinId(a).length)[0]
     }
 
-    // 3. builtin.id 以 modelId 开头（如 "mimo-v2.5" 匹配 "mimo-v2.5-pro" 时优先选最短的）
+    // 3. builtin.id 以 modelId 开头，且多余部分为纯数字版本/日期后缀
+    //    （如 "mistral-small" 匹配 "mistral-small-2603"）；
+    //    非数字后缀（-lite / -pro / -mini 等）属于不同型号变体，不做反向匹配
     const suffixMatches = allBuiltinModels
-      .filter((b) => b.id.toLowerCase().startsWith(lower))
-      .sort((a, b) => a.id.length - b.id.length)
+      .filter((b) => {
+        const bid = builtinId(b)
+        return bid.startsWith(target) && isVersionSuffix(bid.slice(target.length))
+      })
+      .sort((a, b) => builtinId(a).length - builtinId(b).length)
     if (suffixMatches.length > 0) return suffixMatches[0]
 
     // 4. 兜底：双向包含匹配
     //    a) 内置 id 是 modelId 的子串（官方 ID 带供应商前缀，如 "zai/glm-5.3-flash"）
     //       → 选最长的内置 id，保证命中 "GLM-5.3-Flash" 而非更短的 "GLM-5"
     const modelContains = allBuiltinModels
-      .filter((b) => lower.includes(b.id.toLowerCase()))
-      .sort((a, b) => b.id.length - a.id.length)
+      .filter((b) => target.includes(builtinId(b)))
+      .sort((a, b) => builtinId(b).length - builtinId(a).length)
     if (modelContains.length > 0) return modelContains[0]
 
-    //    b) modelId 是内置 id 的子串 → 选最短的内置 id
+    //    b) modelId 是内置 id 的子串，且多余部分为纯数字版本/日期后缀 → 选最短的内置 id
     const builtinContains = allBuiltinModels
-      .filter((b) => b.id.toLowerCase().includes(lower))
-      .sort((a, b) => a.id.length - b.id.length)
+      .filter((b) => {
+        const bid = builtinId(b)
+        const idx = bid.indexOf(target)
+        if (idx < 0) return false
+        const rest = bid.slice(0, idx) + bid.slice(idx + target.length)
+        return isVersionSuffix(rest)
+      })
+      .sort((a, b) => builtinId(a).length - builtinId(b).length)
     return builtinContains[0]
   }
 

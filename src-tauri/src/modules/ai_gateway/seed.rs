@@ -259,41 +259,118 @@ pub fn filter_builtin_models_by_provider_type(provider_type: &str) -> IcodeResul
         .collect())
 }
 
+/// 归一化模型 ID 用于比较：转小写并移除分隔符（`-` `_` `.` 空白）
+///
+/// 官方模型 ID 与内置预设 ID 在分隔符写法上常不一致（如 `hy4-flash-free` 对应 `hy4flash`），
+/// 归一化后可忽略大小写与分隔符差异做精确/前缀匹配。
+fn normalize_model_id(id: &str) -> String {
+    id.trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| !matches!(c, '-' | '_' | '.' | ' ' | '\t'))
+        .collect()
+}
+
+/// 生成匹配候选：原始 ID、去除供应商前缀后的末段，以及该末段逐级去掉尾部连字符段的收缩结果
+///
+/// 与前端 `extractModelNameCandidates` 保持一致（如 `zai/glm-5.3-flash-20260826`
+/// → `zai/glm-5.3-flash-20260826` / `glm-5.3-flash-20260826` / `glm-5.3-flash` / `glm-5.3` / `glm`）。
+fn model_id_candidates(id: &str) -> Vec<String> {
+    let lower = id.trim().to_lowercase();
+    let mut raw = vec![normalize_model_id(&lower)];
+    let last = lower
+        .rsplit(['/', ':'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if last.is_empty() {
+        return raw;
+    }
+    raw.push(normalize_model_id(&last));
+    let parts: Vec<&str> = last.split('-').collect();
+    for i in (1..parts.len()).rev() {
+        raw.push(normalize_model_id(&parts[..i].join("-")));
+    }
+    raw.retain(|s| !s.is_empty());
+    raw.dedup();
+    raw
+}
+
+/// 判断内置模型 ID 相对目标 ID 多出的尾部是否为版本/日期后缀（纯数字）
+///
+/// 仅当多余部分为纯数字时才允许「内置 ID 以目标 ID 开头」的反向匹配，
+/// 避免 `sensenova-6.8-flash` 被误匹配到 `sensenova-6.8-flash-lite` 一类不同型号变体。
+fn is_version_suffix(suffix: &str) -> bool {
+    !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit())
+}
+
 /// 在已加载的内置模型中按 id 匹配，返回首个匹配项
 ///
 /// 匹配优先级（与前端 `findBuiltinByModelId` 保持一致）：
-/// 1. 精确匹配
-/// 2. 目标 id 以内置模型 id 开头（如 `gpt-4o-2024-01-01` 匹配 `gpt-4o`）
-/// 3. 内置模型 id 以目标 id 开头（优先选最短，如 `mimo-v2.5` 匹配 `mimo-v2.5-pro`）
-/// 4. 双向包含，优先选最短
+/// 0. 候选（原始 / 去供应商前缀 / 去尾部连字符段）归一化后精确匹配
+/// 1. 目标 id 以内置模型 id 开头（优先选最长，如 `hy4flash-free` 匹配 `hy4flash` 而非 `hy4`）
+/// 2. 内置模型 id 以目标 id 开头且多余部分为纯数字版本/日期后缀（优先选最短，如 `deepseek-v3` 匹配 `deepseek-v3-0324`）
+/// 3. 双向包含（内置 id 是目标子串时选最长；反之仅在多余部分为纯数字时选最短）
 pub fn find_builtin_model_in(models: &[BuiltinModel], id: &str) -> Option<BuiltinModel> {
-    let lower = id.to_lowercase();
-    if let Some(exact) = models.iter().find(|m| m.id.to_lowercase() == lower) {
-        return Some(exact.clone());
+    let lower = id.trim().to_lowercase();
+    let target = normalize_model_id(&lower);
+    if target.is_empty() {
+        return None;
     }
-    if let Some(prefix) = models
+
+    // 内置模型 ID 归一化缓存（顺序与原始列表一致）
+    let normalized: Vec<(String, &BuiltinModel)> = models
         .iter()
-        .find(|m| lower.starts_with(&m.id.to_lowercase()))
+        .map(|m| (normalize_model_id(&m.id), m))
+        .collect();
+
+    // 0. 候选精确匹配（忽略大小写与分隔符）
+    let candidates = model_id_candidates(id);
+    for candidate in &candidates {
+        if let Some((_, hit)) = normalized.iter().find(|(nid, _)| nid == candidate) {
+            return Some((*hit).clone());
+        }
+    }
+
+    // 1. 目标 ID 以内置模型 ID 开头：多个候选时取最长，避免短 ID 抢先命中
+    if let Some((_, hit)) = normalized
+        .iter()
+        .filter(|(nid, _)| target.starts_with(nid.as_str()))
+        .max_by_key(|(nid, _)| nid.len())
     {
-        return Some(prefix.clone());
+        return Some((*hit).clone());
     }
-    let mut suffix_matches: Vec<&BuiltinModel> = models
+
+    // 2. 内置模型 ID 以目标 ID 开头，且多余部分为纯数字（版本/日期后缀，如 `mistral-small-2603`）
+    if let Some((_, hit)) = normalized
         .iter()
-        .filter(|m| m.id.to_lowercase().starts_with(&lower))
-        .collect();
-    suffix_matches.sort_by_key(|m| m.id.len());
-    if let Some(first) = suffix_matches.first() {
-        return Some((*first).clone());
-    }
-    let mut contains_matches: Vec<&BuiltinModel> = models
-        .iter()
-        .filter(|m| {
-            let bl = m.id.to_lowercase();
-            lower.contains(&bl) || bl.contains(&lower)
+        .filter(|(nid, _)| {
+            nid.starts_with(&target) && is_version_suffix(&nid[target.len()..])
         })
-        .collect();
-    contains_matches.sort_by_key(|m| m.id.len());
-    contains_matches.first().map(|m| (*m).clone())
+        .min_by_key(|(nid, _)| nid.len())
+    {
+        return Some((*hit).clone());
+    }
+
+    // 3. 双向包含：内置 id 是目标子串时取最长
+    if let Some((_, hit)) = normalized
+        .iter()
+        .filter(|(nid, _)| target.contains(nid.as_str()))
+        .max_by_key(|(nid, _)| nid.len())
+    {
+        return Some((*hit).clone());
+    }
+    //    目标 id 是内置 id 子串时，仅当多余部分全为数字才接受，避免误命中不同型号变体
+    normalized
+        .iter()
+        .filter_map(|(nid, hit)| {
+            let idx = nid.find(&target)?;
+            let rest = format!("{}{}", &nid[..idx], &nid[idx + target.len()..]);
+            is_version_suffix(&rest).then_some((nid, *hit))
+        })
+        .min_by_key(|(nid, _)| nid.len())
+        .map(|(_, hit)| hit.clone())
 }
 
 #[cfg(test)]
@@ -312,6 +389,55 @@ mod tests {
         let models = load_builtin_models().unwrap();
         assert!(!models.is_empty());
         assert!(models.iter().any(|m| m.id == "gpt-4.1"));
+    }
+
+    #[test]
+    fn test_find_builtin_model_matches_separator_variants() {
+        let models = load_builtin_models().unwrap();
+        // 分隔符差异：`hy4-flash-free` 应命中 `hy4flash`，不能被更短的 `hy4` 抢先
+        assert_eq!(
+            find_builtin_model_in(&models, "hy4-flash-free").map(|m| m.id),
+            Some("hy4flash".to_string())
+        );
+        // 带供应商前缀 + 无分隔符写法
+        assert_eq!(
+            find_builtin_model_in(&models, "tencent/hy4flash-free").map(|m| m.id),
+            Some("hy4flash".to_string())
+        );
+        // 实际模型 ID 直接命中
+        assert_eq!(
+            find_builtin_model_in(&models, "hy4flash").map(|m| m.id),
+            Some("hy4flash".to_string())
+        );
+        // 精确命中保持
+        assert_eq!(
+            find_builtin_model_in(&models, "hy4").map(|m| m.id),
+            Some("hy4".to_string())
+        );
+        // 日期后缀前缀匹配
+        assert_eq!(
+            find_builtin_model_in(&models, "gpt-4.1-2025-01-01").map(|m| m.id),
+            Some("gpt-4.1".to_string())
+        );
+        // 精确命中新预设
+        assert_eq!(
+            find_builtin_model_in(&models, "sensenova-6.9-flash").map(|m| m.id),
+            Some("sensenova-6.9-flash".to_string())
+        );
+        // 非数字后缀属于不同型号变体：sensenova-6.8-flash 不得误命中 sensenova-6.8-flash-lite
+        assert_eq!(
+            find_builtin_model_in(&models, "sensenova-6.8-flash").map(|m| m.id),
+            None
+        );
+        assert_eq!(
+            find_builtin_model_in(&models, "sensenova-6.8-flash-lite").map(|m| m.id),
+            Some("sensenova-6.8-flash-lite".to_string())
+        );
+        // 纯数字后缀仍可反向前缀命中（如 mistral-small → mistral-small-2603）
+        assert_eq!(
+            find_builtin_model_in(&models, "mistral-small").map(|m| m.id),
+            Some("mistral-small-2603".to_string())
+        );
     }
 
     #[test]

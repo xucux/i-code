@@ -523,6 +523,37 @@
       }
     },
     {
+      "id": "gpt-6.3-astra",
+      "displayName": "GPT-6.3 Astra",
+      "background": "GPT-6.3 Astra（2026-12-11），OpenAI 新一代旗舰，编程、视觉设计与专业工作再升级，首次原生支持音频与视频理解，新增 Persistent 持久模式（最长 24 小时自主运行），1.05M 上下文（922K 最大输入），128K 最大输出，知识截止 2026-05-18，标准价 $8/$40 每百万 tokens（缓存输入 $0.40），参数量未公开。",
+      "family": "openai",
+      "providerTypes": [
+        "openai-responses"
+      ],
+      "maxInputTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "tokenCountMultiplier": 1,
+      "stream": true,
+      "parallelToolCalling": true,
+      "tokenizer": "openai",
+      "thinkingEffortOptions": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "toolCalling": true,
+        "imageInput": true,
+        "editTools": "apply-patch"
+      },
+      "thinking": {
+        "type": "enabled",
+        "effort": "medium"
+      }
+    },
+    {
       "id": "gpt-6.2-astra",
       "displayName": "GPT-6.2 Astra",
       "background": "GPT-6.2 Astra（2026-11-17），OpenAI 最强旗舰，专业输出、编程与计算机使用再升级，1.05M 上下文（922K 最大输入），128K 最大输出，知识截止 2026-05-18，标准价 $8/$40 每百万 tokens，参数量未公开。",
@@ -3531,7 +3562,7 @@
       }
     },
     {
-      "id": "hy4-flash",
+      "id": "hy4flash",
       "displayName": "Hy4 Flash",
       "background": "腾讯混元 Hy4 flash（2026-11-16），224B 总参数（含 64B Engram）/ 12B 激活，原生多模态输入，1M 上下文，KV cache 仅为 Hy4 的 1/6，主打高性价比日常办公。",
       "family": "tencent",
@@ -3838,6 +3869,44 @@
       "thinking": {
         "type": "enabled",
         "effort": "medium"
+      }
+    },
+    {
+      "id": "sensenova-6.9-flash",
+      "displayName": "SenseNova 6.9 Flash",
+      "background": "SenseNova 6.9 Flash（2026-12-13 发布）：商汤日日新新一代高性能多模态智能体模型，面向 3D、动态影像等视觉创作与实际业务应用，以更优的 Token 利用效率执行复杂任务；1M 上下文、单次最大输出 384K；接受文本与图片输入（JPG/JPEG/PNG/WebP）并输出文本；思考模式默认开启（thinking.type=disabled 或 reasoning_effort=none 可关闭），推理力度支持 low/high/max（medium、xhigh 映射为 high）；支持 Function Calling 与结构化输出（response_format=json_object）；同时兼容 OpenAI Chat Completions、Anthropic Messages 与 OpenAI Responses 协议。",
+      "family": "sensenova",
+      "providerTypes": [
+        "openai-chat-completion"
+      ],
+      "maxInputTokens": 1048576,
+      "maxOutputTokens": 393216,
+      "tokenCountMultiplier": 1,
+      "stream": true,
+      "parallelToolCalling": true,
+      "tokenizer": null,
+      "temperature": 1,
+      "topP": 0.95,
+      "frequencyPenalty": 0,
+      "presencePenalty": 0,
+      "thinkingEffortOptions": [
+        "low",
+        "high",
+        "max",
+        "none"
+      ],
+      "toolChoiceOptions": [
+        "auto",
+        "none",
+        "required"
+      ],
+      "capabilities": {
+        "toolCalling": true,
+        "imageInput": true
+      },
+      "thinking": {
+        "type": "enabled",
+        "effort": "high"
       }
     },
     {
