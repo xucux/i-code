@@ -15,7 +15,7 @@ use crate::error::{IcodeError, IcodeResult};
 use crate::modules::shared::{ProxyConfig, RetryConfig, TimeoutConfig};
 
 use super::repository::{self, AppSettingsRow, UpdateSettingsFields};
-use super::types::{AppSettingsDto, Locale, LogLevel, Theme, TitleBarInfoConfig, UpdateSettingsInput};
+use super::types::{AppSettingsDto, Locale, LogLevel, Theme, TitleBarInfoConfig, UpdateSettingsInput, UpdateSource};
 use crate::modules::backup::types::BackupSettings;
 
 /// 通用密码（config_key）最小长度
@@ -127,6 +127,41 @@ impl SettingsService {
         if let Some(log_level) = input.log_level {
             fields.log_level = Some(log_level.as_str().to_string());
         }
+        if let Some(enabled) = input.update_mirror_enabled {
+            fields.update_mirror_enabled = Some(enabled);
+            // 同步新字段 update_source，保持向后兼容
+            fields.update_source = Some(
+                if enabled { UpdateSource::Mirror } else { UpdateSource::Github }
+                    .as_str()
+                    .to_string(),
+            );
+        }
+        if let Some(url) = input.update_mirror_url {
+            // 归一化镜像地址：去除首尾空白，并确保以 / 结尾
+            let trimmed = url.trim();
+            let normalized = if trimmed.is_empty() {
+                super::types::default_update_mirror_url()
+            } else if trimmed.ends_with('/') {
+                trimmed.to_string()
+            } else {
+                format!("{trimmed}/")
+            };
+            fields.update_mirror_url = Some(normalized);
+        }
+        if let Some(show) = input.show_vision_nav {
+            fields.show_vision_nav = Some(show);
+        }
+        if let Some(show) = input.show_community_nav {
+            fields.show_community_nav = Some(show);
+        }
+        if let Some(source) = input.update_source {
+            fields.update_source = Some(source.as_str().to_string());
+            // 同步旧字段 update_mirror_enabled，保持向后兼容
+            fields.update_mirror_enabled = Some(source == UpdateSource::Mirror);
+        }
+        if let Some(url) = input.update_proxy_url {
+            fields.update_proxy_url = Some(url.trim().to_string());
+        }
 
         repository::update(&fields)?;
         self.get_settings()
@@ -213,10 +248,16 @@ impl SettingsService {
             config_key: row.config_key.clone(),
             titlebar_info,
             titlebar_info_json,
+            update_source: UpdateSource::from_str(&row.update_source).unwrap_or_default(),
+            update_proxy_url: row.update_proxy_url.clone(),
             backup_settings,
             auto_start_enabled: row.auto_start_enabled,
             gateway_last_running: row.gateway_last_running,
             log_level,
+            update_mirror_enabled: row.update_mirror_enabled,
+            update_mirror_url: row.update_mirror_url.clone(),
+            show_vision_nav: row.show_vision_nav,
+            show_community_nav: row.show_community_nav,
             created_at: row.created_at.clone(),
             updated_at: row.updated_at.clone(),
         })

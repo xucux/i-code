@@ -1,0 +1,36 @@
+/* 薄荷深色主题：暗夜薄荷绿 #3FD6A8（160 65% 55%） */
+.theme-mint-dark {
+  --background: 168 25% 7%;
+  --foreground: 160 25% 92%;
+  --card: 168 22% 9%;
+  --card-foreground: 160 25% 92%;
+  --popover: 168 22% 9%;
+  --popover-foreground: 160 25% 92%;
+  --primary: 160 65% 55%;
+  --primary-foreground: 168 25% 8%;
+  --secondary: 168 18% 15%;
+  --secondary-foreground: 160 25% 92%;
+  --muted: 168 18% 15%;
+  --muted-foreground: 160 15% 60%;
+  --accent: 168 20% 14%;
+  --accent-foreground: 160 25% 92%;
+  --destructive: 0 62.8% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 168 18% 18%;
+  --input: 168 18% 18%;
+  --ring: 160 65% 55%;
+  --radius: 0.625rem;
+  --chart-1: 160 65% 55%;
+  --chart-2: 190 75% 55%;
+  --chart-3: 45 90% 55%;
+  --chart-4: 280 65% 60%;
+  --chart-5: 340 75% 55%;
+  --sidebar-background: 168 25% 6%;
+  --sidebar-foreground: 160 25% 85%;
+  --sidebar-primary: 160 65% 55%;
+  --sidebar-primary-foreground: 168 25% 8%;
+  --sidebar-accent: 168 18% 14%;
+  --sidebar-accent-foreground: 160 25% 92%;
+  --sidebar-border: 168 18% 16%;
+  --sidebar-ring: 160 65% 55%;
+}

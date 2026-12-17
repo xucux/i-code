@@ -55,7 +55,7 @@
 | 左侧列表 | `ui/session-list.tsx` | 展示会话；回调新建/选中/删除（无业务副作用） |
 | 消息区 | `ui/message-list.tsx` | 气泡、`ThinkingBlock`、`ErrorBubble`、单条 usage |
 | Markdown 正文 | `ui/message-markdown.tsx` | 快路径判定、流式节流、GFM 渲染（仅助手气泡） |
-| 渲染偏好 | `prefs.ts` | `markdownEnabled` 开关，localStorage 持久化 |
+| 渲染偏好 | `prefs.ts` | （已停用）原 `markdownEnabled` 开关，Markdown 渲染现始终开启 |
 | 输入区 | `ui/chat-input.tsx` | 文本、附件预览、模型、传输模式、发送/中断按钮 |
 | 路由 | `routes/chat/index.tsx` | 挂载 `ChatPage`；会话状态不经 URL |
 | Hook | `hooks/use-chat.ts` | Command 封装、列表/会话状态、流式事件合并 |
@@ -87,7 +87,7 @@
 |------|------|
 | 语法 | GFM（标题/列表/任务列表/表格/引用/代码块/行内代码/链接/图片/删除线）+ GitHub Alert（`> [!NOTE]`） |
 | 解析 | 复用 `components/ui/markdown-content` 的 `preprocessMarkdownAlerts` 与全局 `marked` 单例（GFM 同步解析由该模块初始化，导入即生效） |
-| 开关 | `modules/chat/prefs.ts` 的 `markdownEnabled`，**默认开启**，设置页「聊天」卡片可关；持久化到 localStorage（纯前端渲染偏好，不进 `app_settings`、不参与备份恢复） |
+| 开关 | （已移除）Markdown 渲染**始终开启**；原 `modules/chat/prefs.ts` 的 `markdownEnabled` 开关已停用并在源码中注释保留 |
 
 **纯文本快路径**：`hasMarkdownSyntax(content)` 为 false 时不走 `prose`，由气泡自身的
 `whitespace-pre-wrap` 负责换行。判定保守——只认明确的 Markdown 标记，宁可漏判也不误判

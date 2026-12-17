@@ -7,6 +7,7 @@ import { BACKEND_EVENTS } from '@/core/events'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePreviewStore } from '@/components/preview/preview-store'
+import { useNavPrefsStore } from '@/modules/settings/nav-prefs'
 
 /**
  * 导航菜单项配置
@@ -36,6 +37,16 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   // 组件预览入口：默认隐藏，需在设置页触发显示
   const previewVisible = usePreviewStore((s) => s.visible)
+  // 「视觉生成」/「社区」入口显隐（设置 → 外观 → 左侧导航可关闭）
+  const showVisionNav = useNavPrefsStore((s) => s.showVisionNav)
+  const showCommunityNav = useNavPrefsStore((s) => s.showCommunityNav)
+  const navPrefsLoaded = useNavPrefsStore((s) => s.loaded)
+  const loadNavPrefs = useNavPrefsStore((s) => s.load)
+
+  // 挂载时读取一次导航偏好（设置页切换开关时会直接更新 store，无需再次拉取）
+  useEffect(() => {
+    if (!navPrefsLoaded) void loadNavPrefs()
+  }, [navPrefsLoaded, loadNavPrefs])
 
   // 监听托盘菜单导航请求（如「模型统计」）：跳转到后端指定的路由路径
   useEffect(() => {
@@ -55,9 +66,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { to: '/', icon: 'fa-solid fa-house', labelKey: 'nav.dashboard', end: true },
     { to: '/gateways', icon: 'fa-solid fa-network-wired', labelKey: 'nav.aiGateway' },
     { to: '/chat', icon: 'fa-solid fa-comments', labelKey: 'nav.chat' },
-    { to: '/vision', icon: 'fa-solid fa-wand-magic-sparkles', labelKey: 'nav.visionGeneration' },
+    ...(showVisionNav
+      ? [{ to: '/vision', icon: 'fa-solid fa-wand-magic-sparkles', labelKey: 'nav.visionGeneration' }]
+      : []),
     { to: '/cli', icon: 'fa-solid fa-terminal', labelKey: 'nav.cli' },
-    { to: '/community', icon: 'fa-solid fa-users', labelKey: 'nav.community' },
+    ...(showCommunityNav
+      ? [{ to: '/community', icon: 'fa-solid fa-users', labelKey: 'nav.community' }]
+      : []),
     { to: '/logs', icon: 'fa-solid fa-file-lines', labelKey: 'nav.logs' },
     { to: '/backups', icon: 'fa-solid fa-cloud-arrow-up', labelKey: 'nav.backup' },
     ...(previewVisible

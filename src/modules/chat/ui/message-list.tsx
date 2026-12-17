@@ -19,9 +19,10 @@
  * - Token 仅在助手消息完成（`!streaming`）且有 `usage` 时展示。
  * - 气泡正文为空且仍在流式时：有思考显示「生成中」，否则「思考中」。
  * - 错误优先读 `errorCode` / `errorBody`；缺省时回退 `error` 或 content。
- * - **Markdown 渲染**：仅助手气泡生效，且受聊天偏好 `markdownEnabled` 开关控制
- *   （默认开启，见 `modules/chat/prefs.ts`）；正文不含 Markdown 语法时走纯文本
- *   快路径（由气泡的 `whitespace-pre-wrap` 负责换行），此时不叠加 `prose` 样式。
+ * - **Markdown 渲染**：仅助手气泡生效，**始终开启**（不再提供开关，
+ *   原 `modules/chat/prefs.ts` 的 `markdownEnabled` 偏好已停用并注释）；
+ *   正文不含 Markdown 语法时走纯文本快路径（由气泡的 `whitespace-pre-wrap`
+ *   负责换行），此时不叠加 `prose` 样式。
  * - **流式节流**：流式期间正文每 `STREAM_THROTTLE_MS` 重解析一次；流式结束后
  *   直接使用原始正文，保证终态不丢字。详见 `ui/message-markdown.tsx`。
  * - `MessageBubble` 已做 `memo`：流式更新只改动目标消息的对象引用
@@ -45,7 +46,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslation } from '@/modules/i18n/use-translation'
 import type { ChatMessage, ChatTokenUsage } from '@/modules/chat/types'
-import { useChatPrefsStore } from '@/modules/chat/prefs'
 import {
   ChatMarkdownBody,
   hasMarkdownSyntax,
@@ -132,10 +132,9 @@ const MessageBubble = memo(function MessageBubble({
   const throttledContent = useThrottledStreamContent(content, streaming)
   const renderedContent = streaming ? throttledContent : content
 
-  // 仅助手气泡启用 Markdown，且正文确实含语法（否则走纯文本快路径）
-  const markdownEnabled = useChatPrefsStore((s) => s.markdownEnabled)
-  const useMarkdown = isAssistant && markdownEnabled && hasMarkdownSyntax(renderedContent)
-
+  // 仅助手气泡启用 Markdown（始终开启，不再受偏好开关控制），
+  // 且正文确实含语法（否则走纯文本快路径）
+  const useMarkdown = isAssistant && hasMarkdownSyntax(renderedContent)
   const hasError =
     !!message.error ||
     !!message.errorCode ||

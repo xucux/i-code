@@ -126,7 +126,36 @@ export interface AppSettingsDto {
     gatewayLastRunning: boolean
     /** 全局日志级别 */
     logLevel: LogLevel
+    /** 更新检查/下载是否走镜像源（默认开启，旧字段，与 updateSource 同步） */
+    updateMirrorEnabled: boolean
+    /** 更新镜像源前缀地址（如 https://gh-proxy.org/） */
+    updateMirrorUrl: string
+    /** 更新来源：`github` 直连 GitHub / `mirror` 走镜像源 */
+    updateSource: UpdateSource
+    /** GitHub 更新源的独立加速代理 URL（空=直连，不受全局代理影响） */
+    updateProxyUrl: string
+    /** 是否在左侧导航栏展示「视觉生成」入口 */
+    showVisionNav: boolean
+    /** 是否在左侧导航栏展示「社区」入口 */
+    showCommunityNav: boolean
   }
+
+  /** 更新源类型 */
+  export type UpdateSource = 'github' | 'mirror'
+
+  /**
+   * 更新镜像源可选预设
+   *
+   * `custom` 表示使用用户自定义地址（保存在 `updateMirrorUrl` 中）。
+   */
+  export const UPDATE_MIRROR_PRESETS = [
+    { value: 'https://gh-proxy.org/', label: 'gh-proxy.org' },
+    { value: 'https://ghproxy.net/', label: 'ghproxy.net' },
+    { value: 'https://ghfast.top/', label: 'ghfast.top' },
+  ] as const
+
+  /** 更新镜像源默认地址 */
+  export const DEFAULT_UPDATE_MIRROR_URL = 'https://gh-proxy.org/'
 
   /**
    * 更新应用设置的输入参数
@@ -153,4 +182,16 @@ export interface AppSettingsDto {
     gatewayLastRunning?: boolean
     /** 全局日志级别 */
     logLevel?: LogLevel
+    /** 更新检查/下载是否走镜像源 */
+    updateMirrorEnabled?: boolean
+    /** 更新镜像源前缀地址 */
+    updateMirrorUrl?: string
+    /** 更新来源：`github` 直连 GitHub / `mirror` 走镜像源 */
+    updateSource?: UpdateSource
+    /** GitHub 更新源的独立加速代理 URL */
+    updateProxyUrl?: string
+    /** 是否在左侧导航栏展示「视觉生成」入口 */
+    showVisionNav?: boolean
+    /** 是否在左侧导航栏展示「社区」入口 */
+    showCommunityNav?: boolean
   }

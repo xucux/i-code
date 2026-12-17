@@ -45,6 +45,16 @@
     "deepseekDark": "DeepSeek Dark",
     "nvidiaLight": "Nvidia Light",
     "nvidiaDark": "Nvidia Dark",
+    "mintLight": "Mint Light",
+    "mintDark": "Mint Dark",
+    "defaultFamily": "Default",
+    "claudeFamily": "Claude",
+    "deepseekFamily": "DeepSeek",
+    "nvidiaFamily": "Nvidia",
+    "mintFamily": "Mint",
+    "modeLight": "Light",
+    "modeDark": "Dark",
+    "modeLabel": "Light / Dark",
     "system": "System"
   },
   "locale": {
@@ -57,6 +67,37 @@
   "settings": {
     "title": "Settings",
     "appearance": "Appearance",
+    "tabs": {
+      "appearance": "Appearance",
+      "network": "Network",
+      "system": "System",
+      "data": "Data",
+      "update": "Updates",
+      "about": "About"
+    },
+    "navigation": {
+      "title": "Sidebar Navigation",
+      "visionGeneration": "Vision Generation",
+      "visionGenerationDescription": "Show the Vision Generation entry in the left sidebar",
+      "community": "Community",
+      "communityDescription": "Show the Community entry in the left sidebar"
+    },
+    "updateMirror": {
+      "title": "Update Source",
+      "sourceLabel": "Update source",
+      "sourceGithub": "GitHub",
+      "sourceGithubDesc": "Connect to GitHub Releases directly; you can set a dedicated proxy (independent of the global proxy).",
+      "sourceMirror": "Mirror",
+      "sourceMirrorDesc": "Accelerate via a GitHub mirror. Mirror requests always connect directly and ignore all proxies.",
+      "source": "Mirror source",
+      "custom": "Custom",
+      "currentUrl": "Current update URL",
+      "githubProxy": "GitHub update proxy",
+      "githubProxyDesc": "Used only for update checks and downloads from the GitHub source. Leave empty for direct connection; independent of the global proxy.",
+      "githubProxyPlaceholder": "http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
+      "mirrorNoProxyHint": "Mirror requests connect directly and are not affected by the global proxy or the update proxy.",
+      "saveSuccess": "Update source settings saved"
+    },
     "gateway": "Local Gateway",
     "network": {
       "title": "Network"

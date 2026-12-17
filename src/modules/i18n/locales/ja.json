@@ -44,6 +44,16 @@
     "deepseekDark": "DeepSeek ダーク",
     "nvidiaLight": "Nvidia ライト",
     "nvidiaDark": "Nvidia ダーク",
+    "mintLight": "ミント ライト",
+    "mintDark": "ミント ダーク",
+    "defaultFamily": "デフォルト",
+    "claudeFamily": "Claude",
+    "deepseekFamily": "DeepSeek",
+    "nvidiaFamily": "Nvidia",
+    "mintFamily": "ミント",
+    "modeLight": "ライト",
+    "modeDark": "ダーク",
+    "modeLabel": "ライト / ダーク",
     "system": "システムに従う"
   },
   "locale": {
@@ -56,6 +66,37 @@
   "settings": {
     "title": "設定",
     "appearance": "外観",
+    "tabs": {
+      "appearance": "外観",
+      "network": "ネットワーク",
+      "system": "システム",
+      "data": "データ",
+      "update": "更新",
+      "about": "このアプリについて"
+    },
+    "navigation": {
+      "title": "サイドバー",
+      "visionGeneration": "画像生成",
+      "visionGenerationDescription": "左サイドバーに「画像生成」の入口を表示します",
+      "community": "コミュニティ",
+      "communityDescription": "左サイドバーに「コミュニティ」の入口を表示します"
+    },
+    "updateMirror": {
+      "title": "更新ソース",
+      "sourceLabel": "更新ソース",
+      "sourceGithub": "GitHub ソース",
+      "sourceGithubDesc": "GitHub Releases に直接接続します。専用の高速化プロキシを設定できます（グローバルプロキシの影響を受けません）。",
+      "sourceMirror": "ミラーソース",
+      "sourceMirrorDesc": "GitHub ミラー経由で高速化します。ミラーへの接続は常に直接接続となり、いかなるプロキシの影響も受けません。",
+      "source": "ミラーソース",
+      "custom": "カスタム",
+      "currentUrl": "現在の更新URL",
+      "githubProxy": "GitHub 更新プロキシ",
+      "githubProxyDesc": "GitHub ソースの更新確認とダウンロードにのみ使用します。空欄で直接接続、グローバルプロキシの設定とは独立しています。",
+      "githubProxyPlaceholder": "http://127.0.0.1:7890 または socks5://127.0.0.1:1080",
+      "mirrorNoProxyHint": "ミラーへの接続は常に直接接続となり、グローバルプロキシや更新プロキシの影響を受けません。",
+      "saveSuccess": "更新ソース設定を保存しました"
+    },
     "gateway": "ローカルゲートウェイ",
     "network": {
       "title": "ローカルネットワーク"

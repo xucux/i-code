@@ -10,11 +10,12 @@ use crate::modules::shared::{ProxyConfig, RetryConfig, TimeoutConfig};
 
 /// 主题枚举
 ///
-/// 对应 `app_settings.theme` 列，支持 8 种主题：
-/// - `light` / `dark`：标准浅色/深色
+/// 对应 `app_settings.theme` 列，支持 5 种主题族 × 明暗两态：
+/// - `light` / `dark`：默认风格
 /// - `claude-light` / `claude-dark`：Claude 风格
 /// - `deepseek-light` / `deepseek-dark`：DeepSeek 风格
 /// - `nvidia-light` / `nvidia-dark`：NVIDIA 风格
+/// - `mint-light` / `mint-dark`：薄荷风格
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Theme {
@@ -26,6 +27,8 @@ pub enum Theme {
     DeepseekDark,
     NvidiaLight,
     NvidiaDark,
+    MintLight,
+    MintDark,
 }
 
 impl Theme {
@@ -40,6 +43,8 @@ impl Theme {
             "deepseek-dark" => Some(Self::DeepseekDark),
             "nvidia-light" => Some(Self::NvidiaLight),
             "nvidia-dark" => Some(Self::NvidiaDark),
+            "mint-light" => Some(Self::MintLight),
+            "mint-dark" => Some(Self::MintDark),
             _ => None,
         }
     }
@@ -55,7 +60,45 @@ impl Theme {
             Self::DeepseekDark => "deepseek-dark",
             Self::NvidiaLight => "nvidia-light",
             Self::NvidiaDark => "nvidia-dark",
+            Self::MintLight => "mint-light",
+            Self::MintDark => "mint-dark",
         }
+    }
+}
+
+/// 更新源类型
+///
+/// - `github`：直连 GitHub Releases（可配置独立更新加速代理）
+/// - `mirror`：通过镜像源（强制直连，不受任何代理影响）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateSource {
+    Github,
+    Mirror,
+}
+
+impl UpdateSource {
+    /// 从字符串解析为 UpdateSource；未知值返回 None
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "github" => Some(Self::Github),
+            "mirror" => Some(Self::Mirror),
+            _ => None,
+        }
+    }
+
+    /// 转换为数据库存储的字符串
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Github => "github",
+            Self::Mirror => "mirror",
+        }
+    }
+}
+
+impl Default for UpdateSource {
+    fn default() -> Self {
+        Self::Mirror
     }
 }
 
@@ -263,6 +306,24 @@ pub struct AppSettingsDto {
     /// 全局日志级别，控制 tauri-plugin-log 输出过滤
     #[serde(default)]
     pub log_level: LogLevel,
+    /// 更新检查/下载是否走镜像源（默认开启）
+    #[serde(default = "default_true")]
+    pub update_mirror_enabled: bool,
+    /// 更新镜像源前缀地址（如 https://gh-proxy.org/）
+    #[serde(default = "default_update_mirror_url")]
+    pub update_mirror_url: String,
+    /// 更新来源（github / mirror）
+    #[serde(default)]
+    pub update_source: UpdateSource,
+    /// GitHub 更新源的独立加速代理 URL（空=直连，不受全局代理影响）
+    #[serde(default)]
+    pub update_proxy_url: String,
+    /// 是否在左侧导航栏展示「视觉生成」入口（默认展示）
+    #[serde(default = "default_true")]
+    pub show_vision_nav: bool,
+    /// 是否在左侧导航栏展示「社区」入口（默认展示）
+    #[serde(default = "default_true")]
+    pub show_community_nav: bool,
     /// 创建时间（RFC3339）
     pub created_at: String,
     /// 更新时间（RFC3339）
@@ -274,6 +335,11 @@ pub fn default_titlebar_info_json() -> String {
     serde_json::to_string(&TitleBarInfoConfig::default()).unwrap_or_else(|_| {
         r#"{"showTokens":true,"showRpm":true,"showLatency":false,"showMemory":true,"showGatewayStatus":true}"#.to_string()
     })
+}
+
+/// 更新镜像源默认地址
+pub fn default_update_mirror_url() -> String {
+    "https://gh-proxy.org/".to_string()
 }
 
 /// 更新应用设置的输入参数
@@ -319,6 +385,24 @@ pub struct UpdateSettingsInput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_start_enabled: Option<bool>,
     /// 网关上次关闭时的运行状态
+    /// 更新来源（github / mirror）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_source: Option<UpdateSource>,
+    /// GitHub 更新源的独立加速代理 URL
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_proxy_url: Option<String>,
+    /// 更新检查/下载是否走镜像源
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_mirror_enabled: Option<bool>,
+    /// 更新镜像源前缀地址
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_mirror_url: Option<String>,
+    /// 是否在左侧导航栏展示「视觉生成」入口
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_vision_nav: Option<bool>,
+    /// 是否在左侧导航栏展示「社区」入口
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_community_nav: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gateway_last_running: Option<bool>,
     /// 全局日志级别
@@ -341,6 +425,8 @@ mod tests {
             Theme::DeepseekDark,
             Theme::NvidiaLight,
             Theme::NvidiaDark,
+            Theme::MintLight,
+            Theme::MintDark,
         ] {
             let s = theme.as_str();
             assert_eq!(Theme::from_str(s), Some(theme));

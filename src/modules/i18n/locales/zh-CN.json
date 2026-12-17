@@ -45,6 +45,16 @@
     "deepseekDark": "DeepSeek 深色",
     "nvidiaLight": "Nvidia 浅色",
     "nvidiaDark": "Nvidia 深色",
+    "mintLight": "薄荷浅色",
+    "mintDark": "薄荷深色",
+    "defaultFamily": "默认",
+    "claudeFamily": "Claude",
+    "deepseekFamily": "DeepSeek",
+    "nvidiaFamily": "Nvidia",
+    "mintFamily": "薄荷",
+    "modeLight": "浅色",
+    "modeDark": "深色",
+    "modeLabel": "明暗模式",
     "system": "跟随系统"
   },
   "locale": {
@@ -57,6 +67,37 @@
   "settings": {
     "title": "设置",
     "appearance": "外观",
+    "tabs": {
+      "appearance": "外观",
+      "network": "网络",
+      "system": "系统",
+      "data": "数据",
+      "update": "更新",
+      "about": "关于"
+    },
+    "navigation": {
+      "title": "左侧导航",
+      "visionGeneration": "视觉生成",
+      "visionGenerationDescription": "在左侧菜单中显示「视觉生成」入口",
+      "community": "社区",
+      "communityDescription": "在左侧菜单中显示「社区」入口"
+    },
+    "updateMirror": {
+      "title": "更新源",
+      "sourceLabel": "更新来源",
+      "sourceGithub": "GitHub 源",
+      "sourceGithubDesc": "直连 GitHub Releases，可配置独立加速代理（不受全局代理影响）。",
+      "sourceMirror": "镜像源",
+      "sourceMirrorDesc": "通过 GitHub 镜像加速，强制直连，不受任何代理影响。",
+      "source": "镜像源",
+      "custom": "自定义",
+      "currentUrl": "当前更新地址",
+      "githubProxy": "GitHub 加速代理",
+      "githubProxyDesc": "仅用于 GitHub 源的更新检查与下载，留空则直连；不受全局代理设置影响。",
+      "githubProxyPlaceholder": "http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
+      "mirrorNoProxyHint": "镜像源请求强制直连，不受全局代理与更新代理影响。",
+      "saveSuccess": "更新源配置已保存"
+    },
     "gateway": "本地网关",
     "network": {
       "title": "本地网络"

@@ -9,7 +9,84 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+
+use crate::modules::settings::types::UpdateSource;
+
+/// 更新检查/下载的原始 GitHub 地址前缀
+const GITHUB_BASE: &str = "https://github.com/xucux/i-code/releases/latest/download/latest.json";
+
+/// 读取用户配置的更新源设置
+///
+/// 返回 `(更新来源, 镜像前缀, GitHub 独立更新代理)`：
+/// - `update_source`：`github` 或 `mirror`（旧字段 `update_mirror_enabled` 已同步）
+/// - `mirror_prefix`：镜像前缀地址（归一化为以 `/` 结尾）
+/// - `proxy_url`：GitHub 源的独立加速代理（空表示直连）
+fn load_update_config(app: &tauri::AppHandle) -> (UpdateSource, String, String) {
+    let default_url = crate::modules::settings::types::default_update_mirror_url();
+    if let Some(state) = app.try_state::<crate::modules::settings::SettingsServiceHandle>() {
+        if let Ok(dto) = state.service().get_settings() {
+            let prefix = if dto.update_mirror_url.trim().is_empty() {
+                default_url
+            } else {
+                dto.update_mirror_url.trim().to_string()
+            };
+            let prefix = if prefix.ends_with('/') {
+                prefix
+            } else {
+                format!("{prefix}/")
+            };
+            return (
+                dto.update_source,
+                prefix,
+                dto.update_proxy_url.trim().to_string(),
+            );
+        }
+    }
+    (UpdateSource::Mirror, default_url, String::new())
+}
+
+/// 解析更新请求的目标地址与客户端构造策略
+///
+/// - `mirror` 源：地址为 `{镜像前缀}{GitHub 原始 URL}`，客户端**强制直连**
+///   （`no_proxy()`），不受全局代理或更新代理影响；
+/// - `github` 源：地址为原始 GitHub URL，若配置了 `update_proxy_url` 则使用该独立
+///   加速代理，否则同样强制直连——两种来源都不走全局代理。
+fn resolve_update_request(app: &tauri::AppHandle, original_url: &str) -> (String, Option<String>) {
+    let (source, prefix, proxy_url) = load_update_config(app);
+    match source {
+        UpdateSource::Mirror => (format!("{prefix}{original_url}"), None),
+        UpdateSource::Github => {
+            let proxy = if proxy_url.is_empty() {
+                None
+            } else {
+                Some(proxy_url)
+            };
+            (original_url.to_string(), proxy)
+        }
+    }
+}
+
+/// 构造更新专用 HTTP 客户端
+///
+/// 更新链路独立于全局代理：显式 `no_proxy()` 关闭环境变量代理，仅在
+/// `proxy_url` 非空时附加独立加速代理（GitHub 源）。
+fn build_update_client(
+    timeout: std::time::Duration,
+    proxy_url: Option<&str>,
+) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(timeout)
+        .no_proxy();
+    if let Some(url) = proxy_url.filter(|u| !u.trim().is_empty()) {
+        let proxy = reqwest::Proxy::all(url.trim())
+            .map_err(|e| format!("更新代理地址无效: {}", e))?;
+        builder = builder.proxy(proxy);
+    }
+    builder
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {}", e))
+}
 
 /// 启动期检查完成后向后端推送的事件名，与前端 `BACKEND_EVENTS.UPDATE_CHECK_RESULT` 保持一致
 const UPDATE_CHECK_RESULT_EVENT: &str = "update-check-result";
@@ -117,9 +194,9 @@ fn is_beta_version(version: &str) -> bool {
 
 /// 执行一次更新检查的核心逻辑（供 Command 与启动期事件推送复用）
 ///
-/// 拉取 GitHub Releases 的 `latest.json`，与当前版本比较，返回结构化结果。
+/// 拉取 GitHub Releases 的 `latest.json`（或镜像源），与当前版本比较，返回结构化结果。
 async fn check_update_internal(app: &tauri::AppHandle) -> Result<CheckUpdateResult, String> {
-    let url = "https://github.com/xucux/i-code/releases/latest/download/latest.json";
+    let (url, proxy_url) = resolve_update_request(app, GITHUB_BASE);
     let current_version = app
         .config()
         .version
@@ -129,14 +206,10 @@ async fn check_update_internal(app: &tauri::AppHandle) -> Result<CheckUpdateResu
     tracing::info!("[check_update] current version: {}", current_version);
     tracing::info!("[check_update] fetching: {}", url);
 
-    let client = crate::modules::shared::apply_global_proxy(
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)),
-    )
-    .build()
-    .map_err(|e| format!("创建 HTTP 客户端失败: {}", e))?;
+    let client = build_update_client(std::time::Duration::from_secs(15), proxy_url.as_deref())?;
 
     let resp = client
-        .get(url)
+        .get(&url)
         .send()
         .await
         .map_err(|e| format!("请求 latest.json 失败: {}", e))?;
@@ -203,16 +276,14 @@ pub async fn download_and_install_update(
     // 重置取消标志，开始一次全新下载
     DOWNLOAD_CANCELLED.store(false, Ordering::SeqCst);
 
-    tracing::info!("[download_update] 开始下载: {}", url);
+    // 按用户配置的更新源与独立代理解析下载地址与客户端（不走全局代理）
+    let (download_url, proxy_url) = resolve_update_request(&app, &url);
+    tracing::info!("[download_update] 开始下载: {}", download_url);
 
-    let client = crate::modules::shared::apply_global_proxy(
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(300)),
-    )
-    .build()
-    .map_err(|e| format!("创建 HTTP 客户端失败: {}", e))?;
+    let client = build_update_client(std::time::Duration::from_secs(300), proxy_url.as_deref())?;
 
     let resp = client
-        .get(&url)
+        .get(&download_url)
         .send()
         .await
         .map_err(|e| format!("请求安装包失败: {}", e))?;

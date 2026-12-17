@@ -54,6 +54,18 @@ pub struct AppSettingsRow {
     pub gateway_last_running: bool,
     /// 全局日志级别
     pub log_level: String,
+    /// 更新检查/下载是否走镜像源
+    pub update_mirror_enabled: bool,
+    /// 更新镜像源前缀地址
+    pub update_mirror_url: String,
+    /// 更新来源（github / mirror）
+    pub update_source: String,
+    /// GitHub 更新源的独立加速代理 URL
+    pub update_proxy_url: String,
+    /// 是否在左侧导航栏展示「视觉生成」入口
+    pub show_vision_nav: bool,
+    /// 是否在左侧导航栏展示「社区」入口
+    pub show_community_nav: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -75,6 +87,8 @@ pub fn find() -> IcodeResult<AppSettingsRow> {
                 store_secrets_in_keychain, global_proxy_enabled, config_key,
                 titlebar_info_json, backup_settings_json,
                 auto_start_enabled, gateway_last_running, log_level,
+                update_mirror_enabled, update_mirror_url, show_vision_nav,
+                update_source, update_proxy_url, show_community_nav,
                 created_at, updated_at
          FROM app_settings WHERE id = 'default'",
     )?;
@@ -84,6 +98,9 @@ pub fn find() -> IcodeResult<AppSettingsRow> {
         let global_proxy_enabled: i64 = row.get(6)?;
         let auto_start_enabled: i64 = row.get(10)?;
         let gateway_last_running: i64 = row.get(11)?;
+        let update_mirror_enabled: i64 = row.get(13)?;
+        let show_vision_nav: i64 = row.get(15)?;
+        let show_community_nav: i64 = row.get(18)?;
         Ok(AppSettingsRow {
             theme: row.get(0)?,
             locale: row.get(1)?,
@@ -99,8 +116,14 @@ pub fn find() -> IcodeResult<AppSettingsRow> {
             auto_start_enabled: auto_start_enabled != 0,
             gateway_last_running: gateway_last_running != 0,
             log_level: row.get(12)?,
-            created_at: row.get(13)?,
-            updated_at: row.get(14)?,
+            update_mirror_enabled: update_mirror_enabled != 0,
+            update_mirror_url: row.get(14)?,
+            show_vision_nav: show_vision_nav != 0,
+            update_source: row.get(16)?,
+            update_proxy_url: row.get(17)?,
+            show_community_nav: show_community_nav != 0,
+            created_at: row.get(19)?,
+            updated_at: row.get(20)?,
         })
     } else {
         Err(IcodeError::internal(
@@ -130,6 +153,18 @@ pub struct UpdateSettingsFields {
     pub titlebar_info_json: Option<String>,
     /// 备份设置 JSON
     pub backup_settings_json: Option<String>,
+    /// 更新检查/下载是否走镜像源
+    /// 更新来源（github / mirror）
+    pub update_source: Option<String>,
+    /// GitHub 更新源的独立加速代理 URL
+    pub update_proxy_url: Option<String>,
+    pub update_mirror_enabled: Option<bool>,
+    /// 更新镜像源前缀地址
+    pub update_mirror_url: Option<String>,
+    /// 是否在左侧导航栏展示「社区」入口
+    pub show_community_nav: Option<bool>,
+    /// 是否在左侧导航栏展示「视觉生成」入口
+    pub show_vision_nav: Option<bool>,
     /// 开机自启开关
     pub auto_start_enabled: Option<bool>,
     /// 网关上次关闭时的运行状态
@@ -216,6 +251,36 @@ pub fn update(fields: &UpdateSettingsFields) -> IcodeResult<()> {
         sets.push(format!("gateway_last_running = ?{idx}"));
         // SQLite 没有 bool，存为 INTEGER 0/1
         params.push(Box::new(if v { 1i64 } else { 0i64 }));
+        idx += 1;
+    }
+    if let Some(v) = fields.update_mirror_enabled {
+        sets.push(format!("update_mirror_enabled = ?{idx}"));
+        params.push(Box::new(if v { 1i64 } else { 0i64 }));
+        idx += 1;
+    }
+    if let Some(v) = &fields.update_mirror_url {
+        sets.push(format!("update_mirror_url = ?{idx}"));
+        params.push(Box::new(v.clone()));
+        idx += 1;
+    }
+    if let Some(v) = fields.show_vision_nav {
+        sets.push(format!("show_vision_nav = ?{idx}"));
+        params.push(Box::new(if v { 1i64 } else { 0i64 }));
+        idx += 1;
+    }
+    if let Some(v) = fields.show_community_nav {
+        sets.push(format!("show_community_nav = ?{idx}"));
+        params.push(Box::new(if v { 1i64 } else { 0i64 }));
+        idx += 1;
+    }
+    if let Some(v) = &fields.update_source {
+        sets.push(format!("update_source = ?{idx}"));
+        params.push(Box::new(v.clone()));
+        idx += 1;
+    }
+    if let Some(v) = &fields.update_proxy_url {
+        sets.push(format!("update_proxy_url = ?{idx}"));
+        params.push(Box::new(v.clone()));
         idx += 1;
     }
     if let Some(v) = &fields.log_level {

@@ -101,6 +101,15 @@ const V014__VIRTUAL_ROUTE_LAST_ATTEMPTED: &str =
 const V015__VIRTUAL_ROUTE_PROBE_LOGS: &str =
     include_str!("./migrations/V015__virtual_route_probe_logs.sql");
 
+/// 更新检查镜像源 + 左侧导航「视觉生成」显示开关：
+/// app_settings 新增 update_mirror_enabled / update_mirror_url / show_vision_nav 列
+const V016__UPDATE_MIRROR_AND_NAV_SETTINGS: &str =
+    include_str!("./migrations/V016__update_mirror_and_nav_settings.sql");
+
+/// 更新源配置：app_settings 新增 update_source / update_proxy_url 列
+const V017__UPDATE_SOURCE_AND_PROXY: &str =
+    include_str!("./migrations/V017__update_source_and_proxy.sql");
+
 /// 内置迁移列表：(版本号, 描述, SQL 内容)
 ///
 /// 增量迁移模式：V001 为基线，V002+ 为增量变更。
@@ -121,6 +130,8 @@ const BUILTIN_MIGRATIONS: &[(u32, &str, &str)] = &[
     (13, "normalize_virtual_provider_strategy", V013__NORMALIZE_VIRTUAL_PROVIDER_STRATEGY),
     (14, "virtual_route_last_attempted", V014__VIRTUAL_ROUTE_LAST_ATTEMPTED),
     (15, "virtual_route_probe_logs", V015__VIRTUAL_ROUTE_PROBE_LOGS),
+    (16, "update_mirror_and_nav_settings", V016__UPDATE_MIRROR_AND_NAV_SETTINGS),
+    (17, "update_source_and_proxy", V017__UPDATE_SOURCE_AND_PROXY),
 ];
 
 /// 执行所有未应用的迁移

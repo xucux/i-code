@@ -73,9 +73,19 @@ export function err<E>(error: E): Result<never, E> {
 
 /**
  * 应用主题枚举
- * 八种主题对应不同品牌风格（Claude/DeepSeek/NVIDIA/默认）
+ * 五种主题族（默认 / Claude / DeepSeek / NVIDIA / 薄荷）× 明暗两态
  */
-export type Theme = 'light' | 'dark' | 'claude-light' | 'claude-dark' | 'deepseek-light' | 'deepseek-dark' | 'nvidia-light' | 'nvidia-dark'
+export type Theme =
+  | 'light'
+  | 'dark'
+  | 'claude-light'
+  | 'claude-dark'
+  | 'deepseek-light'
+  | 'deepseek-dark'
+  | 'nvidia-light'
+  | 'nvidia-dark'
+  | 'mint-light'
+  | 'mint-dark'
 
 /**
  * 应用语言枚举

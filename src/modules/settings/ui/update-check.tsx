@@ -24,7 +24,7 @@ import { MarkdownContent } from '@/components/ui/markdown-content'
 const GITHUB_REPO = 'xucux/i-code'
 const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases/latest`
 
-interface CheckUpdateResult {
+export interface CheckUpdateResult {
   has_update: boolean
   is_beta: boolean
   current_version: string

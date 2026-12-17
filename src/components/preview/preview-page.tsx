@@ -426,6 +426,8 @@ export default function PreviewPage() {
                   <SelectItem value="deepseek-dark">{t('theme.deepseekDark', { ns: 'theme' })}</SelectItem>
                   <SelectItem value="nvidia-light">{t('theme.nvidiaLight', { ns: 'theme' })}</SelectItem>
                   <SelectItem value="nvidia-dark">{t('theme.nvidiaDark', { ns: 'theme' })}</SelectItem>
+                  <SelectItem value="mint-light">{t('theme.mintLight', { ns: 'theme' })}</SelectItem>
+                  <SelectItem value="mint-dark">{t('theme.mintDark', { ns: 'theme' })}</SelectItem>
                 </SelectContent>
               </Select>
 

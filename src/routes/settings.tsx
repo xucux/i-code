@@ -35,22 +35,44 @@ import { toIcodeError } from '@/core/errors'
 import { UniversalPasswordCard } from '@/modules/secret/ui/universal-password-card'
 import type { AppSettingsDto, GlobalProxyConfig, LogLevel, TitleBarInfoConfig } from '@/modules/settings/types'
 import type { VirtualSlotsConfigDto } from '@/modules/virtual-provider/types'
-import { DEFAULT_TITLEBAR_INFO_CONFIG, LOG_LEVEL_OPTIONS } from '@/modules/settings/types'
+import { DEFAULT_TITLEBAR_INFO_CONFIG, LOG_LEVEL_OPTIONS, DEFAULT_UPDATE_MIRROR_URL } from '@/modules/settings/types'
 import type { BackupSettings } from '@/modules/backup/types'
 import { ScrollPage } from '@/components/ui/scroll-page'
 import { useAvailableHeight } from '@/hooks/use-available-height'
 import { enable as autostartEnable, disable as autostartDisable } from '@tauri-apps/plugin-autostart'
 import { DateTimeRangePicker } from '@/components/ui/date-time-range-picker'
 import type { DateRange } from 'react-day-picker'
-import { UpdateCheck } from '@/modules/settings/ui/update-check'
-import { ChangelogButton } from '@/modules/settings/ui/changelog-dialog'
+import { UpdateTab } from '@/modules/settings/ui/update-tab'
 import { usePreviewStore } from '@/components/preview/preview-store'
-import { useChatPrefsStore } from '@/modules/chat/prefs'
+import { ThemePreview } from '@/modules/theme/ui/theme-preview'
+import {
+  composeTheme,
+  parseTheme,
+  THEME_FAMILIES,
+  THEME_FAMILY_LABEL_KEY,
+} from '@/modules/theme/theme-utils'
+import type { ThemeFamily, ThemeMode } from '@/modules/theme/theme-utils'
+import { useNavPrefsStore } from '@/modules/settings/nav-prefs'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
+/** 设置页顶部 Tab 标识 */
+type SettingsTab = 'appearance' | 'network' | 'system' | 'data' | 'update' | 'about'
+
+/** 顶部 Tab 配置（labelKey 对应 i18n `settings.tabs.*`） */
+const SETTINGS_TABS: { value: SettingsTab; labelKey: string; icon: string }[] = [
+  { value: 'appearance', labelKey: 'settings.tabs.appearance', icon: 'fa-solid fa-paintbrush' },
+  { value: 'network', labelKey: 'settings.tabs.network', icon: 'fa-solid fa-network-wired' },
+  { value: 'system', labelKey: 'settings.tabs.system', icon: 'fa-solid fa-sliders' },
+  { value: 'data', labelKey: 'settings.tabs.data', icon: 'fa-solid fa-database' },
+  { value: 'update', labelKey: 'settings.tabs.update', icon: 'fa-solid fa-cloud-arrow-down' },
+  { value: 'about', labelKey: 'settings.tabs.about', icon: 'fa-solid fa-circle-info' },
+]
 
 /**
  * 设置页面
  *
- * 集成主题、语言、网关监听等应用级设置。
+ * 集成主题、语言、网络、更新镜像源、导航显隐、日志、安全、数据与关于等设置。
+ * 顶部使用 Tab 分区，避免长列表滚动查找。
  */
 function SettingsPage() {
   const { t, i18n } = useTranslation()
@@ -96,17 +118,17 @@ function SettingsPage() {
   const [slotsConfig, setSlotsConfigState] = useState<VirtualSlotsConfigDto | null>(null)
   const [slotsUrl, setSlotsUrl] = useState('')
 
-  // 聊天渲染偏好（localStorage 持久化，纯前端，不走后端设置）
-  const chatMarkdownEnabled = useChatPrefsStore((s) => s.markdownEnabled)
-  const setChatMarkdownEnabled = useChatPrefsStore((s) => s.setMarkdownEnabled)
+  // 顶部 Tab 当前值
+  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance')
 
-  // 测量页面可用高度
-  const [pageHeight, pageRef] = useAvailableHeight()
-  // 标题区域约占 50px（mb-3=12px + h1+subtitle≈38px）
-  const headerOffset = 50
-  // 内容区可用高度 = 页面高度 - 标题 - 上下 padding(24px×2)
-  const contentHeight = pageHeight > 0 ? Math.max(0, pageHeight - headerOffset) : undefined
-  
+  // 左侧导航「视觉生成」/「社区」显示开关
+  const showVisionNav = useNavPrefsStore((s) => s.showVisionNav)
+  const setShowVisionNav = useNavPrefsStore((s) => s.setShowVisionNav)
+  const showCommunityNav = useNavPrefsStore((s) => s.showCommunityNav)
+  const setShowCommunityNav = useNavPrefsStore((s) => s.setShowCommunityNav)
+
+  // 测量 Tab 内容区可用高度（直接测量内容 wrapper 自身，避免手工加减漏项）
+  const [contentHeight, contentRef] = useAvailableHeight()
 
   // 加载应用设置
   useEffect(() => {
@@ -141,6 +163,12 @@ function SettingsPage() {
           autoStartEnabled: false,
           gatewayLastRunning: false,
           logLevel: 'info',
+          updateMirrorEnabled: true,
+          updateMirrorUrl: DEFAULT_UPDATE_MIRROR_URL,
+          updateSource: 'mirror',
+          updateProxyUrl: '',
+          showVisionNav: true,
+          showCommunityNav: true,
         })
       })
 
@@ -271,16 +299,33 @@ function SettingsPage() {
     await patchSettings({ titlebarInfo: next })
   }
 
-  const themes = [
-    { key: 'light', label: t('theme.light') },
-    { key: 'dark', label: t('theme.dark') },
-    { key: 'claude-light', label: t('theme.claudeLight') },
-    { key: 'claude-dark', label: t('theme.claudeDark') },
-    { key: 'deepseek-light', label: t('theme.deepseekLight') },
-    { key: 'deepseek-dark', label: t('theme.deepseekDark') },
-    { key: 'nvidia-light', label: t('theme.nvidiaLight') },
-    { key: 'nvidia-dark', label: t('theme.nvidiaDark') },
-  ] as const
+  // 切换主题族（保留当前明暗态）
+  const handleSelectThemeFamily = (family: ThemeFamily) => {
+    const next = composeTheme(family, parseTheme(theme).mode)
+    setTheme(next)
+    void patchSettings({ theme: next as AppSettingsDto['theme'] })
+  }
+
+  // 切换明暗态（保留当前主题族）
+  const handleSelectThemeMode = (mode: ThemeMode) => {
+    const next = composeTheme(parseTheme(theme).family, mode)
+    setTheme(next)
+    void patchSettings({ theme: next as AppSettingsDto['theme'] })
+  }
+
+  // 切换左侧导航「视觉生成」入口显隐（立即持久化并同步共享状态）
+  const handleToggleVisionNav = async (show: boolean) => {
+    setShowVisionNav(show)
+    await patchSettings({ showVisionNav: show })
+  }
+
+  // 切换左侧导航「社区」入口显隐（立即持久化并同步共享状态）
+  const handleToggleCommunityNav = async (show: boolean) => {
+    setShowCommunityNav(show)
+    await patchSettings({ showCommunityNav: show })
+  }
+
+  const currentThemeMode: ThemeMode = parseTheme(theme).mode
 
   const languages = [
     { key: 'zh-CN', label: t('locale.zhCN') },
@@ -297,532 +342,649 @@ function SettingsPage() {
   }
 
   return (
-    <div ref={pageRef} className="h-full p-6">
-      <div className="mb-3">
+    <div className="flex h-full flex-col p-6 pb-4">
+      <div className="mb-3 shrink-0">
         <h1 className="text-lg font-semibold">{t('settings.title')}</h1>
-        <p className="text-muted-foreground text-sm">{t('settings.subtitle')}</p>
       </div>
 
-      <ScrollPage style={{ height: contentHeight || undefined }} scrollbarVisible="auto" variant="borderless" >
-      <div className="mx-auto space-y-6 pb-10">
-        {/* 外观设置 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-paintbrush mr-2 text-muted-foreground')} />
-              {t('settings.appearance')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label className="text-sm">{t('theme.title')}</Label>
-              <div className="grid grid-cols-4 gap-2">
-                {themes.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      setTheme(key)
-                      void patchSettings({ theme: key as AppSettingsDto['theme'] })
-                    }}
-                    className={cn(
-                      'rounded-md border px-3 py-2 text-xs transition-colors',
-                      theme === key
-                        ? 'border-primary bg-primary/5 text-primary'
-                        : 'hover:bg-muted/50'
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* 顶部 Tab 导航 */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as SettingsTab)}
+        className="shrink-0"
+      >
+        <TabsList className="h-9 w-full justify-start gap-1 bg-muted/50 p-1">
+          {SETTINGS_TABS.map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="h-7 gap-1.5 px-2.5 text-xs"
+            >
+              <i className={cn(tab.icon, 'text-[11px]')} />
+              {t(tab.labelKey)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
-            <Separator />
-
-            <div className="space-y-2">
-              <Label className="text-sm">{t('locale.title')}</Label>
-              <div className="flex gap-2">
-                {languages.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleLanguageChange(key)}
-                    className={cn(
-                      'rounded-md border px-3 py-2 text-xs transition-colors',
-                      currentLanguage === key
-                        ? 'border-primary bg-primary/5 text-primary'
-                        : 'hover:bg-muted/50'
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 聊天 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-comment-dots mr-2 text-muted-foreground')} />
-              {t('settings.chat.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label className="text-sm">{t('settings.chat.markdown')}</Label>
-                <p className="text-muted-foreground text-xs">
-                  {t('settings.chat.markdownDescription')}
-                </p>
-              </div>
-              <Switch
-                checked={chatMarkdownEnabled}
-                onCheckedChange={setChatMarkdownEnabled}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 本地网络设置 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-network-wired mr-2 text-muted-foreground')} />
-              {t('settings.network.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-sm">{t('settings.globalProxy')}</Label>
-                <p className="text-muted-foreground text-xs">{t('settings.globalProxyDescription')}</p>
-              </div>
-              <Switch
-                checked={globalProxyEnabled}
-                onCheckedChange={(v) => {
-                  setGlobalProxyEnabled(v)
-                  void patchSettings({ globalProxyEnabled: v })
-                }}
-              />
-            </div>
-            {globalProxyEnabled && (
+      {/* Tab 内容区：flex-1 定尺寸后直接测量自身高度，再传给 ScrollPage */}
+      <div ref={contentRef} className="mt-3 min-h-0 flex-1 overflow-hidden">
+        <ScrollPage
+          style={{ height: contentHeight || undefined }}
+          scrollbarVisible="auto"
+          variant="borderless"
+        >
+          <div className="mx-auto space-y-4">
+            {/* ===== 外观 ===== */}
+            {activeTab === 'appearance' && (
               <>
-                <Separator />
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Label className="text-sm shrink-0">{t('settings.proxyType')}</Label>
-                    <Select value={proxyType} onValueChange={(v) => {
-                      setProxyType(v as 'direct' | 'system' | 'http' | 'socks')
-                    }}>
-                      <SelectTrigger className="h-8 w-32 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="direct">{t('settings.proxyTypeDirect')}</SelectItem>
-                        <SelectItem value="system">{t('settings.proxyTypeSystem')}</SelectItem>
-                        <SelectItem value="http">{t('settings.proxyTypeHttp')}</SelectItem>
-                        <SelectItem value="socks">{t('settings.proxyTypeSocks')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {(proxyType === 'http' || proxyType === 'socks') && (
-                    <div className="flex items-center gap-3">
-                      <Label className="text-sm shrink-0">{t('settings.proxyUrl')}</Label>
-                      <Input
-                        className="h-8 text-xs"
-                        placeholder={proxyType === 'socks' ? 'socks5://user:pass@127.0.0.1:1080' : 'http://user:pass@127.0.0.1:7890'}
-                        value={proxyUrl}
-                        onChange={(e) => setProxyUrl(e.target.value)}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-paintbrush mr-2 text-muted-foreground')} />
+                      {t('settings.appearance')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                      <Label className="text-sm">{t('theme.title')}</Label>
+                      <div className="grid grid-cols-5 gap-2">
+                        {THEME_FAMILIES.map((family) => {
+                          const previewTheme = composeTheme(family, currentThemeMode)
+                          const activeFamily = parseTheme(theme).family === family
+                          return (
+                            <button
+                              key={family}
+                              type="button"
+                              onClick={() => handleSelectThemeFamily(family)}
+                              className={cn(
+                                'group flex flex-col gap-1.5 rounded-md border p-2 text-left text-xs transition-colors',
+                                activeFamily
+                                  ? 'border-primary bg-primary/5 text-primary'
+                                  : 'hover:bg-muted/50'
+                              )}
+                            >
+                              {/* 主题缩略 SVG 概览（按当前明暗态预览） */}
+                              <ThemePreview theme={previewTheme} className="rounded-[4px]" />
+                              <span className="flex items-center justify-between gap-1">
+                                <span className="truncate">{t(THEME_FAMILY_LABEL_KEY[family])}</span>
+                                {activeFamily && (
+                                  <i className="fa-solid fa-circle-check shrink-0 text-[10px]" />
+                                )}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between gap-4 rounded-md border p-2.5">
+                        <div className="flex items-center gap-2">
+                          <i
+                            className={cn(
+                              'size-3.5 text-muted-foreground',
+                              currentThemeMode === 'dark' ? 'fa-solid fa-moon' : 'fa-solid fa-sun'
+                            )}
+                          />
+                          <Label className="text-xs">{t('theme.modeLabel')}</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'text-xs',
+                              currentThemeMode === 'light'
+                                ? 'text-primary'
+                                : 'text-muted-foreground'
+                            )}
+                          >
+                            {t('theme.modeLight')}
+                          </span>
+                          <Switch
+                            checked={currentThemeMode === 'dark'}
+                            onCheckedChange={(checked) =>
+                              handleSelectThemeMode(checked ? 'dark' : 'light')
+                            }
+                          />
+                          <span
+                            className={cn(
+                              'text-xs',
+                              currentThemeMode === 'dark'
+                                ? 'text-primary'
+                                : 'text-muted-foreground'
+                            )}
+                          >
+                            {t('theme.modeDark')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    <div className="space-y-2">
+                      <Label className="text-sm">{t('locale.title')}</Label>
+                      <div className="flex gap-2">
+                        {languages.map(({ key, label }) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleLanguageChange(key)}
+                            className={cn(
+                              'rounded-md border px-3 py-2 text-xs transition-colors',
+                              currentLanguage === key
+                                ? 'border-primary bg-primary/5 text-primary'
+                                : 'hover:bg-muted/50'
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* 左侧导航显示 */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-bars mr-2 text-muted-foreground')} />
+                      {t('settings.navigation.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-center justify-between gap-4 rounded-md border p-2.5">
+                      <div className="flex items-center gap-2">
+                        <i className="fa-solid fa-wand-magic-sparkles size-3.5 text-muted-foreground" />
+                        <div className="space-y-0.5">
+                          <Label className="text-xs">{t('settings.navigation.visionGeneration')}</Label>
+                          <p className="text-muted-foreground text-[11px]">
+                            {t('settings.navigation.visionGenerationDescription')}
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={showVisionNav}
+                        onCheckedChange={(v) => void handleToggleVisionNav(v)}
                       />
                     </div>
-                  )}
-                  {/* 保存按钮：仅当本地配置与已保存值不一致（dirty）时可用 */}
-                  <div className="flex justify-end">
-                    <Button
-                      size="sm"
-                      className="h-7 text-xs"
-                      disabled={proxyType === savedProxyType && proxyUrl === savedProxyUrl}
-                      onClick={() => void handleSaveProxy()}
-                    >
-                      <i className="fa-solid fa-floppy-disk mr-1.5 text-xs" />
-                      {t('common.save')}
-                    </Button>
-                  </div>
-                </div>
+                    <div className="flex items-center justify-between gap-4 rounded-md border p-2.5">
+                      <div className="flex items-center gap-2">
+                        <i className="fa-solid fa-users size-3.5 text-muted-foreground" />
+                        <div className="space-y-0.5">
+                          <Label className="text-xs">{t('settings.navigation.community')}</Label>
+                          <p className="text-muted-foreground text-[11px]">
+                            {t('settings.navigation.communityDescription')}
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={showCommunityNav}
+                        onCheckedChange={(v) => void handleToggleCommunityNav(v)}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
               </>
             )}
-          </CardContent>
-        </Card>
 
-        {/* 日志级别设置 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-file-lines mr-2 text-muted-foreground')} />
-              {t('settings.logLevel.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-sm">{t('settings.logLevel.label')}</Label>
-                <p className="text-muted-foreground text-xs">{t('settings.logLevel.description')}</p>
-              </div>
-              <Select
-                value={logLevel}
-                onValueChange={(v) => {
-                  const next = v as LogLevel
-                  setLogLevel(next)
-                  void patchSettings({ logLevel: next })
-                }}
-              >
-                <SelectTrigger className="h-8 w-32 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LOG_LEVEL_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {t(opt.labelKey)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {logDir && (
-              <div className="rounded-md bg-muted/50 px-3 py-2">
-                <p className="text-muted-foreground text-xs break-all">
-                  {t('settings.logLevel.fileLocation', { path: logDir })}
-                </p>
-              </div>
+            {/* ===== 网络 ===== */}
+            {activeTab === 'network' && (
+              <>
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-network-wired mr-2 text-muted-foreground')} />
+                      {t('settings.network.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label className="text-sm">{t('settings.globalProxy')}</Label>
+                        <p className="text-muted-foreground text-xs">{t('settings.globalProxyDescription')}</p>
+                      </div>
+                      <Switch
+                        checked={globalProxyEnabled}
+                        onCheckedChange={(v) => {
+                          setGlobalProxyEnabled(v)
+                          void patchSettings({ globalProxyEnabled: v })
+                        }}
+                      />
+                    </div>
+                    {globalProxyEnabled && (
+                      <>
+                        <Separator />
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-3">
+                            <Label className="text-sm shrink-0">{t('settings.proxyType')}</Label>
+                            <Select value={proxyType} onValueChange={(v) => {
+                              setProxyType(v as 'direct' | 'system' | 'http' | 'socks')
+                            }}>
+                              <SelectTrigger className="h-8 w-32 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="direct">{t('settings.proxyTypeDirect')}</SelectItem>
+                                <SelectItem value="system">{t('settings.proxyTypeSystem')}</SelectItem>
+                                <SelectItem value="http">{t('settings.proxyTypeHttp')}</SelectItem>
+                                <SelectItem value="socks">{t('settings.proxyTypeSocks')}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {(proxyType === 'http' || proxyType === 'socks') && (
+                            <div className="flex items-center gap-3">
+                              <Label className="text-sm shrink-0">{t('settings.proxyUrl')}</Label>
+                              <Input
+                                className="h-8 text-xs"
+                                placeholder={proxyType === 'socks' ? 'socks5://user:pass@127.0.0.1:1080' : 'http://user:pass@127.0.0.1:7890'}
+                                value={proxyUrl}
+                                onChange={(e) => setProxyUrl(e.target.value)}
+                              />
+                            </div>
+                          )}
+                          {/* 保存按钮：仅当本地配置与已保存值不一致（dirty）时可用 */}
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              className="h-7 text-xs"
+                              disabled={proxyType === savedProxyType && proxyUrl === savedProxyUrl}
+                              onClick={() => void handleSaveProxy()}
+                            >
+                              <i className="fa-solid fa-floppy-disk mr-1.5 text-xs" />
+                              {t('common.save')}
+                            </Button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              </>
             )}
-          </CardContent>
-        </Card>
 
-        {/* 通用密码 */}
-        <UniversalPasswordCard
-          configKey={settings?.configKey}
-          onChange={async (configKey) => {
-            await patchSettings({ configKey })
-          }}
-        />
+            {/* ===== 更新 ===== */}
+            {activeTab === 'update' && <UpdateTab />}
 
-        {/* 标题栏信息配置 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-window-maximize mr-2 text-muted-foreground')} />
-              {t('settings.titlebarInfo.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-muted-foreground text-xs">
-              {t('settings.titlebarInfo.description')}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              {([
-                { key: 'showTokens' as const, labelKey: 'settings.titlebarInfo.tokens', icon: 'fa-coins' },
-                { key: 'showRpm' as const, labelKey: 'settings.titlebarInfo.rpm', icon: 'fa-bolt' },
-                { key: 'showLatency' as const, labelKey: 'settings.titlebarInfo.latency', icon: 'fa-clock' },
-                { key: 'showMemory' as const, labelKey: 'settings.titlebarInfo.memory', icon: 'fa-memory' },
-                { key: 'showGatewayStatus' as const, labelKey: 'settings.titlebarInfo.gatewayStatus', icon: 'fa-server' },
-              ]).map(({ key, labelKey, icon }) => (
-                <div key={key} className="flex items-center justify-between rounded-md border p-2">
-                  <Label className={cn('flex items-center gap-2 text-xs', !titlebarInfo[key] && 'opacity-50')}>
-                    <i className={cn('fa-solid', icon, 'size-3.5')} />
-                    {t(labelKey)}
-                  </Label>
-                  <Switch
-                    checked={titlebarInfo[key]}
-                    onCheckedChange={() => void toggleTitlebarInfo(key)}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 开机自启 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-power-off mr-2 text-muted-foreground')} />
-              {t('settings.autoStart.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-sm">{t('settings.autoStart.label')}</Label>
-                <p className="text-muted-foreground text-xs">{t('settings.autoStart.description')}</p>
-              </div>
-              <Switch
-                checked={autoStartEnabled}
-                onCheckedChange={(v) => void handleToggleAutoStart(v)}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 虚拟供应商一键生成数据源 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-wand-magic-sparkles mr-2 text-muted-foreground')} />
-              {t('settings.virtualSlots.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-muted-foreground text-xs">
-              {t('settings.virtualSlots.description')}
-            </p>
-            <div className="space-y-2">
-              <Label className="text-sm">{t('settings.virtualSlots.dataSourceUrl')}</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  className="h-8 flex-1 font-mono text-xs"
-                  placeholder={slotsConfig?.defaultUrl ?? ''}
-                  value={slotsUrl}
-                  onChange={(e) => setSlotsUrl(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 shrink-0 text-xs"
-                  disabled={!slotsConfig || slotsConfig.useDefault}
-                  onClick={() => void handleRestoreSlotsConfig()}
-                  title={t('settings.virtualSlots.restoreDefault')}
-                >
-                  <i className="fa-solid fa-rotate-left mr-1.5 text-xs" />
-                  {t('settings.virtualSlots.restoreDefault')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-8 shrink-0 text-xs"
-                  disabled={!slotsConfig || slotsUrl.trim() === slotsConfig.dataSourceUrl}
-                  onClick={() => void handleSaveSlotsConfig()}
-                >
-                  <i className="fa-solid fa-floppy-disk mr-1.5 text-xs" />
-                  {t('common.save')}
-                </Button>
-              </div>
-              {slotsConfig && !slotsConfig.useDefault && (
-                <p className="text-muted-foreground text-xs break-all">
-                  {t('settings.virtualSlots.defaultUrl')}：{slotsConfig.defaultUrl}
-                </p>
-              )}
-              {slotsConfig && (
-                <p className="text-muted-foreground text-xs break-all">
-                  {t('settings.virtualSlots.effectiveUrl')}：{slotsConfig.effectiveUrl}
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 数据管理 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              <i className={cn('fa-solid fa-trash-can mr-2 text-muted-foreground')} />
-              {t('settings.dataManagement.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-muted-foreground text-xs">
-              {t('settings.dataManagement.description')}
-            </p>
-
-            {/* 一键清空全部 */}
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-sm">{t('settings.dataManagement.clearAll')}</Label>
-                <p className="text-muted-foreground text-xs">{t('settings.dataManagement.clearAllDescription')}</p>
-              </div>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive" size="sm" className="text-xs">
-                    {t('settings.dataManagement.clearAll')}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{t('settings.dataManagement.confirmTitle')}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {t('settings.dataManagement.confirmAllDescription')}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() => {
-                        void clearCallStats().then((count) => {
-                          toast.success(t('settings.dataManagement.clearSuccess', { count }))
-                        }).catch((err) => {
-                          toast.error(String(err))
-                        })
-                      }}
-                    >
-                      {t('common.confirm')}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-
-            <Separator />
-
-            {/* 按时间范围清空 */}
-            <div className="space-y-3">
-              <Label className="text-sm">{t('settings.dataManagement.clearByRange')}</Label>
-              <div className="flex items-center gap-3">
-                <DateTimeRangePicker
-                  value={clearDateRange}
-                  onChange={setClearDateRange}
-                  placeholder={t('settings.dataManagement.startAt')}
-                />
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="outline" size="sm" className="text-xs" disabled={!clearDateRange?.from || !clearDateRange?.to}>
-                      {t('settings.dataManagement.clearRange')}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>{t('settings.dataManagement.confirmTitle')}</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {t('settings.dataManagement.confirmRangeDescription')}
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => {
-                          const startAt = clearDateRange?.from?.toISOString()
-                          const endAt = clearDateRange?.to?.toISOString()
-                          if (!startAt || !endAt) return
-                          void clearCallStats({ startAt, endAt }).then((count) => {
-                            toast.success(t('settings.dataManagement.clearSuccess', { count }))
-                            setClearDateRange(undefined)
-                          }).catch((err) => {
-                            toast.error(String(err))
-                          })
+            {/* ===== 系统 ===== */}
+            {activeTab === 'system' && (
+              <>
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-file-lines mr-2 text-muted-foreground')} />
+                      {t('settings.logLevel.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label className="text-sm">{t('settings.logLevel.label')}</Label>
+                        <p className="text-muted-foreground text-xs">{t('settings.logLevel.description')}</p>
+                      </div>
+                      <Select
+                        value={logLevel}
+                        onValueChange={(v) => {
+                          const next = v as LogLevel
+                          setLogLevel(next)
+                          void patchSettings({ logLevel: next })
                         }}
                       >
-                        {t('common.confirm')}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                        <SelectTrigger className="h-8 w-32 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {LOG_LEVEL_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {t(opt.labelKey)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {logDir && (
+                      <div className="rounded-md bg-muted/50 px-3 py-2">
+                        <p className="text-muted-foreground text-xs break-all">
+                          {t('settings.logLevel.fileLocation', { path: logDir })}
+                        </p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
-        {/* 关于 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center text-base">
-              <button
-                type="button"
-                onClick={handleAboutIconClick}
-                className="-ml-1 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-                aria-label={t('settings.about.title')}
-              >
-                <i className="fa-solid fa-circle-info" />
-              </button>
-              {t('settings.about.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm">i-code</Label>
-              <span className="text-xs text-muted-foreground">{t('settings.about.description')}</span>
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between">
-              <div className="flex items-baseline gap-1">
-                <Label className="text-sm">{t('settings.about.version')}</Label>
-                <ChangelogButton />
-              </div>
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-muted-foreground tabular-nums">0.4.4</span>
-                <UpdateCheck />
-              </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm">{t('settings.about.basedOn')}</Label>
-              <span className="text-xs text-muted-foreground">Tauri 2.x + React 19</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm">{t('settings.about.license')}</Label>
-              <span className="text-xs text-muted-foreground">{t('settings.about.licenseValue')}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm">{t('settings.about.github')}</Label>
-              <a
-                href="https://github.com/xucux/i-code"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                title={t('settings.about.githubHint')}
-              >
-                <i className="fa-brands fa-github text-sm" />
-                {t('settings.about.githubValue')}
-                <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
-              </a>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <Label className="shrink-0 text-sm">{t('settings.about.configDir')}</Label>
-              <div className="flex min-w-0 items-center gap-1">
-                <span
-                  className="truncate text-xs text-muted-foreground tabular-nums"
-                  title={configDir || t('settings.about.configDirEmpty')}
-                >
-                  {configDir || t('settings.about.configDirEmpty')}
-                </span>
-                {configDir && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-1.5 text-[11px]"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(configDir)
-                        toast.success(t('settings.about.configDirCopied'))
-                      }}
-                      title={t('settings.about.configDirCopy')}
-                    >
-                      <i className="fa-regular fa-copy" />
-                    </Button>
-                    <Separator orientation="vertical" className="mx-0.5 h-3" />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-1.5 text-[11px]"
-                      onClick={() => {
-                        openDirectory(configDir)
-                          .catch((err) => toast.error(toIcodeError(err).message))
-                      }}
-                      title={t('settings.about.configDirOpen')}
-                    >
-                      <i className="fa-regular fa-folder-open" />
-                    </Button>
+                {/* 通用密码 */}
+                <UniversalPasswordCard
+                  configKey={settings?.configKey}
+                  onChange={async (configKey) => {
+                    await patchSettings({ configKey })
+                  }}
+                />
+
+                {/* 标题栏信息配置 */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-window-maximize mr-2 text-muted-foreground')} />
+                      {t('settings.titlebarInfo.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <p className="text-muted-foreground text-xs">
+                      {t('settings.titlebarInfo.description')}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      {([
+                        { key: 'showTokens' as const, labelKey: 'settings.titlebarInfo.tokens', icon: 'fa-coins' },
+                        { key: 'showRpm' as const, labelKey: 'settings.titlebarInfo.rpm', icon: 'fa-bolt' },
+                        { key: 'showLatency' as const, labelKey: 'settings.titlebarInfo.latency', icon: 'fa-clock' },
+                        { key: 'showMemory' as const, labelKey: 'settings.titlebarInfo.memory', icon: 'fa-memory' },
+                        { key: 'showGatewayStatus' as const, labelKey: 'settings.titlebarInfo.gatewayStatus', icon: 'fa-server' },
+                      ]).map(({ key, labelKey, icon }) => (
+                        <div key={key} className="flex items-center justify-between rounded-md border p-2">
+                          <Label className={cn('flex items-center gap-2 text-xs', !titlebarInfo[key] && 'opacity-50')}>
+                            <i className={cn('fa-solid', icon, 'size-3.5')} />
+                            {t(labelKey)}
+                          </Label>
+                          <Switch
+                            checked={titlebarInfo[key]}
+                            onCheckedChange={() => void toggleTitlebarInfo(key)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* 开机自启 */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-power-off mr-2 text-muted-foreground')} />
+                      {t('settings.autoStart.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label className="text-sm">{t('settings.autoStart.label')}</Label>
+                        <p className="text-muted-foreground text-xs">{t('settings.autoStart.description')}</p>
+                      </div>
+                      <Switch
+                        checked={autoStartEnabled}
+                        onCheckedChange={(v) => void handleToggleAutoStart(v)}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* 虚拟供应商一键生成数据源 */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-wand-magic-sparkles mr-2 text-muted-foreground')} />
+                      {t('settings.virtualSlots.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <p className="text-muted-foreground text-xs">
+                      {t('settings.virtualSlots.description')}
+                    </p>
+                    <div className="space-y-2">
+                      <Label className="text-sm">{t('settings.virtualSlots.dataSourceUrl')}</Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          className="h-8 flex-1 font-mono text-xs"
+                          placeholder={slotsConfig?.defaultUrl ?? ''}
+                          value={slotsUrl}
+                          onChange={(e) => setSlotsUrl(e.target.value)}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 shrink-0 text-xs"
+                          disabled={!slotsConfig || slotsConfig.useDefault}
+                          onClick={() => void handleRestoreSlotsConfig()}
+                          title={t('settings.virtualSlots.restoreDefault')}
+                        >
+                          <i className="fa-solid fa-rotate-left mr-1.5 text-xs" />
+                          {t('settings.virtualSlots.restoreDefault')}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 shrink-0 text-xs"
+                          disabled={!slotsConfig || slotsUrl.trim() === slotsConfig.dataSourceUrl}
+                          onClick={() => void handleSaveSlotsConfig()}
+                        >
+                          <i className="fa-solid fa-floppy-disk mr-1.5 text-xs" />
+                          {t('common.save')}
+                        </Button>
+                      </div>
+                      {slotsConfig && !slotsConfig.useDefault && (
+                        <p className="text-muted-foreground text-xs break-all">
+                          {t('settings.virtualSlots.defaultUrl')}：{slotsConfig.defaultUrl}
+                        </p>
+                      )}
+                      {slotsConfig && (
+                        <p className="text-muted-foreground text-xs break-all">
+                          {t('settings.virtualSlots.effectiveUrl')}：{slotsConfig.effectiveUrl}
+                        </p>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              </>
+            )}
+
+            {/* ===== 数据 ===== */}
+            {activeTab === 'data' && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">
+                    <i className={cn('fa-solid fa-trash-can mr-2 text-muted-foreground')} />
+                    {t('settings.dataManagement.title')}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-muted-foreground text-xs">
+                    {t('settings.dataManagement.description')}
+                  </p>
+
+                  {/* 一键清空全部 */}
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label className="text-sm">{t('settings.dataManagement.clearAll')}</Label>
+                      <p className="text-muted-foreground text-xs">{t('settings.dataManagement.clearAllDescription')}</p>
+                    </div>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="destructive" size="sm" className="text-xs">
+                          {t('settings.dataManagement.clearAll')}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>{t('settings.dataManagement.confirmTitle')}</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            {t('settings.dataManagement.confirmAllDescription')}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => {
+                              void clearCallStats().then((count) => {
+                                toast.success(t('settings.dataManagement.clearSuccess', { count }))
+                              }).catch((err) => {
+                                toast.error(String(err))
+                              })
+                            }}
+                          >
+                            {t('common.confirm')}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+
+                  <Separator />
+
+                  {/* 按时间范围清空 */}
+                  <div className="space-y-3">
+                    <Label className="text-sm">{t('settings.dataManagement.clearByRange')}</Label>
+                    <div className="flex items-center gap-3">
+                      <DateTimeRangePicker
+                        value={clearDateRange}
+                        onChange={setClearDateRange}
+                        placeholder={t('settings.dataManagement.startAt')}
+                      />
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="outline" size="sm" className="text-xs" disabled={!clearDateRange?.from || !clearDateRange?.to}>
+                            {t('settings.dataManagement.clearRange')}
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>{t('settings.dataManagement.confirmTitle')}</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              {t('settings.dataManagement.confirmRangeDescription')}
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => {
+                                const startAt = clearDateRange?.from?.toISOString()
+                                const endAt = clearDateRange?.to?.toISOString()
+                                if (!startAt || !endAt) return
+                                void clearCallStats({ startAt, endAt }).then((count) => {
+                                  toast.success(t('settings.dataManagement.clearSuccess', { count }))
+                                  setClearDateRange(undefined)
+                                }).catch((err) => {
+                                  toast.error(String(err))
+                                })
+                              }}
+                            >
+                              {t('common.confirm')}
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* ===== 关于 ===== */}
+            {activeTab === 'about' && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center text-base">
+                    <button
+                      type="button"
+                      onClick={handleAboutIconClick}
+                      className="-ml-1 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                      aria-label={t('settings.about.title')}
+                    >
+                      <i className="fa-solid fa-circle-info" />
+                    </button>
+                    {t('settings.about.title')}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">i-code</Label>
+                    <span className="text-xs text-muted-foreground">{t('settings.about.description')}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">{t('settings.about.version')}</Label>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-muted-foreground tabular-nums">0.4.4</span>
+                      {/* 关于页仅保留一个更新 icon，点击跳转到「更新」Tab */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 text-primary hover:text-primary/80"
+                        onClick={() => setActiveTab('update')}
+                        title={t('settings.tabs.update')}
+                        aria-label={t('settings.tabs.update')}
+                      >
+                        <i className="fa-solid fa-circle-up text-xs" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">{t('settings.about.basedOn')}</Label>
+                    <span className="text-xs text-muted-foreground">Tauri 2.x + React 19</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">{t('settings.about.license')}</Label>
+                    <span className="text-xs text-muted-foreground">{t('settings.about.licenseValue')}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">{t('settings.about.github')}</Label>
+                    <a
+                      href="https://github.com/xucux/i-code"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                      title={t('settings.about.githubHint')}
+                    >
+                      <i className="fa-brands fa-github text-sm" />
+                      {t('settings.about.githubValue')}
+                      <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
+                    </a>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <Label className="shrink-0 text-sm">{t('settings.about.configDir')}</Label>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <span
+                        className="truncate text-xs text-muted-foreground tabular-nums"
+                        title={configDir || t('settings.about.configDirEmpty')}
+                      >
+                        {configDir || t('settings.about.configDirEmpty')}
+                      </span>
+                      {configDir && (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-1.5 text-[11px]"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(configDir)
+                              toast.success(t('settings.about.configDirCopied'))
+                            }}
+                            title={t('settings.about.configDirCopy')}
+                          >
+                            <i className="fa-regular fa-copy" />
+                          </Button>
+                          <Separator orientation="vertical" className="mx-0.5 h-3" />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-1.5 text-[11px]"
+                            onClick={() => {
+                              openDirectory(configDir)
+                                .catch((err) => toast.error(toIcodeError(err).message))
+                            }}
+                            title={t('settings.about.configDirOpen')}
+                          >
+                            <i className="fa-regular fa-folder-open" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </ScrollPage>
       </div>
-      </ScrollPage>
     </div>
   )
 }
