@@ -3,15 +3,13 @@
 //! 前端通过 `invoke('settings_*', payload)` 调用这些命令。
 //! Commands 层仅做参数校验与 Service 调用，不包含业务逻辑。
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::atomic_filter::AtomicLevelFilter;
 use crate::core::trace_id_layer::enter_operation_async;
 use crate::error::{IcodeError, IcodeResult};
-use crate::modules::shared;
 
 use super::service::SettingsServiceHandle;
 use super::types::{AppSettingsDto, UpdateSettingsInput, VersionHistoryFile};
@@ -117,50 +115,26 @@ pub async fn settings_config_dir(app_handle: AppHandle) -> IcodeResult<String> {
     Ok(config_dir)
 }
 
-/// 获取 GitHub 仓库 version_history.json 内容（更新历史 / 更新弹窗展示）
+/// 本地嵌入的 version_history.json 原文（编译时随二进制打包，离线可用）
+const LOCAL_VERSION_HISTORY_RAW: &str = include_str!("../../../../version_history.json");
+
+/// 解析结果缓存（避免每次调用重复解析 JSON）
+static LOCAL_VERSION_HISTORY: OnceLock<Result<VersionHistoryFile, String>> = OnceLock::new();
+
+/// 获取本地 version_history.json 内容（更新历史 / 更新弹窗展示）
 ///
-/// 请求遵循全局代理配置（直连 / 系统代理 / HTTP / SOCKS），
-/// 限制超时 15s 与响应体积 512KB，避免阻塞 UI 与内存占用。
-/// 返回结构化版本历史，由前端按当前语言渲染 Markdown。
+/// 数据在编译时通过 `include_str!` 嵌入二进制，不依赖网络与代理，
+/// 始终与当前应用版本一致；返回结构化版本历史，由前端按当前语言渲染 Markdown。
 #[tauri::command]
 pub async fn settings_fetch_version_history() -> IcodeResult<VersionHistoryFile> {
-    const HISTORY_URL: &str =
-        "https://raw.githubusercontent.com/xucux/i-code/main/version_history.json";
-    const MAX_BYTES: usize = 512 * 1024;
-
-    let client = shared::apply_global_proxy(reqwest::Client::builder().timeout(Duration::from_secs(15)))
-        .build()
-        .map_err(|e| IcodeError::internal(format!("创建 HTTP 客户端失败: {e}")))?;
-
-    let resp = client.get(HISTORY_URL).send().await.map_err(|e| {
-        if e.is_timeout() {
-            IcodeError::gateway(format!("获取版本历史超时: {e}"))
-        } else if e.is_connect() {
-            IcodeError::gateway(format!("无法连接 GitHub: {e}"))
-        } else {
-            IcodeError::gateway(format!("获取版本历史失败: {e}"))
-        }
-    })?;
-
-    if !resp.status().is_success() {
-        return Err(IcodeError::gateway(format!(
-            "获取版本历史失败: HTTP {}",
-            resp.status().as_u16()
-        )));
+    let parsed = LOCAL_VERSION_HISTORY.get_or_init(|| {
+        serde_json::from_str::<VersionHistoryFile>(LOCAL_VERSION_HISTORY_RAW)
+            .map_err(|e| format!("解析版本历史失败: {e}"))
+    });
+    match parsed {
+        Ok(file) => Ok(file.clone()),
+        Err(msg) => Err(IcodeError::validation(msg.clone())),
     }
-
-    let bytes = resp.bytes().await.map_err(|e| {
-        IcodeError::gateway(format!("读取版本历史响应失败: {e}"))
-    })?;
-    if bytes.len() > MAX_BYTES {
-        return Err(IcodeError::validation(format!(
-            "版本历史过大（{} > {} 字节）",
-            bytes.len(),
-            MAX_BYTES
-        )));
-    }
-    serde_json::from_slice(&bytes)
-        .map_err(|e| IcodeError::validation(format!("解析版本历史失败: {e}")))
 }
 
 /// 通过系统文件浏览器打开目录（如设置页「配置目录」）

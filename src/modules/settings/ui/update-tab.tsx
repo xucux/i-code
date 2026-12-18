@@ -4,7 +4,7 @@
  * 整合三类与更新相关的能力：
  * 1. 更新源配置（GitHub 源 / 镜像源，GitHub 源支持独立加速代理）；
  * 2. 手动检查更新（复用 `UpdateCheckDialog` 展示结果与下载进度）；
- * 3. 更新历史（拉取仓库 version_history.json 并按当前语言内联渲染，支持刷新与在 GitHub 查看）。
+ * 3. 更新历史（读取本地嵌入的 version_history.json，分页展示版本列表，点击查看版本详情）。
  *
  * 更新请求链路独立于全局代理：
  * - 镜像源强制直连，不受任何代理影响；
@@ -36,7 +36,16 @@ import {
 } from '@/modules/settings/types'
 import type { UpdateSource } from '@/modules/settings/types'
 import { MarkdownContent } from '@/components/ui/markdown-content'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { UpdateCheckDialog, type CheckUpdateResult } from '@/modules/settings/ui/update-check'
+import type { VersionHistoryEntry } from '@/modules/settings/types'
 import {
   pickHistoryContent,
   pickHistoryTitle,
@@ -45,6 +54,8 @@ import {
 } from '@/hooks/use-version-history'
 
 const HISTORY_PAGE_URL = 'https://github.com/xucux/i-code/blob/main/version_history.json'
+/** 更新历史列表每页展示的版本数量 */
+const HISTORY_PAGE_SIZE = 5
 
 export function UpdateTab() {
   const { t, i18n } = useTranslation()
@@ -152,7 +163,17 @@ export function UpdateTab() {
   }, [t])
 
   // ===== 更新历史 =====
-  const { state: history, refresh: refreshHistory } = useVersionHistory()
+  const { state: history } = useVersionHistory()
+  const [historyPage, setHistoryPage] = useState(1)
+  const [selectedEntry, setSelectedEntry] = useState<VersionHistoryEntry | null>(null)
+
+  const allVersions = history.status === 'done' ? history.data.versions : []
+  const totalPages = Math.max(1, Math.ceil(allVersions.length / HISTORY_PAGE_SIZE))
+  const currentPage = Math.min(historyPage, totalPages)
+  const pageEntries = allVersions.slice(
+    (currentPage - 1) * HISTORY_PAGE_SIZE,
+    currentPage * HISTORY_PAGE_SIZE
+  )
 
   const openOnGithub = () => {
     void invoke('open_url', { url: HISTORY_PAGE_URL })
@@ -335,21 +356,6 @@ export function UpdateTab() {
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs"
-                onClick={() => refreshHistory()}
-                disabled={history.status === 'loading'}
-                title={t('settings.about.changelogRefresh')}
-              >
-                <i
-                  className={cn(
-                    'fa-solid fa-rotate text-xs',
-                    history.status === 'loading' && 'animate-spin'
-                  )}
-                />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
                 onClick={openOnGithub}
               >
                 <i className="fa-brands fa-github mr-1.5 text-xs" />
@@ -371,11 +377,22 @@ export function UpdateTab() {
               <span>{history.message}</span>
             </div>
           )}
-          {history.status === 'done' && (
-            <div className="max-h-[420px] space-y-4 overflow-y-auto rounded-md border p-3 custom-scrollbar">
-              {history.data.versions.map((entry) => (
-                <section key={entry.version} className="space-y-2 border-b pb-4 last:border-b-0 last:pb-0">
-                  <div className="flex items-baseline justify-between gap-2">
+          {history.status === 'done' && allVersions.length === 0 && (
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              {t('settings.about.changelogEmpty')}
+            </div>
+          )}
+          {history.status === 'done' && allVersions.length > 0 && (
+            <div className="space-y-2">
+              {pageEntries.map((entry) => {
+                const title = pickHistoryTitle(entry, historyLanguage)
+                return (
+                  <button
+                    key={entry.version}
+                    type="button"
+                    onClick={() => setSelectedEntry(entry)}
+                    className="flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/50"
+                  >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-sm font-semibold tabular-nums">
@@ -385,16 +402,44 @@ export function UpdateTab() {
                           {entry.date}
                         </span>
                       </div>
-                      {pickHistoryTitle(entry, historyLanguage) && (
-                        <p className="text-muted-foreground text-xs">
-                          {pickHistoryTitle(entry, historyLanguage)}
-                        </p>
+                      {title && (
+                        <p className="text-muted-foreground truncate text-xs">{title}</p>
                       )}
                     </div>
-                  </div>
-                  <MarkdownContent content={pickHistoryContent(entry, historyLanguage)} />
-                </section>
-              ))}
+                    <i className="fa-solid fa-chevron-right shrink-0 text-[10px] text-muted-foreground" />
+                  </button>
+                )
+              })}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-muted-foreground text-[11px] tabular-nums">
+                  {t('settings.about.changelogPageInfo', {
+                    current: currentPage,
+                    total: totalPages,
+                  })}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={currentPage <= 1}
+                    onClick={() => setHistoryPage(Math.max(1, currentPage - 1))}
+                  >
+                    <i className="fa-solid fa-chevron-left mr-1 text-[10px]" />
+                    {t('settings.about.changelogPrev')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setHistoryPage(Math.min(totalPages, currentPage + 1))}
+                  >
+                    {t('settings.about.changelogNext')}
+                    <i className="fa-solid fa-chevron-right ml-1 text-[10px]" />
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </CardContent>
@@ -407,6 +452,39 @@ export function UpdateTab() {
         result={result}
         currentVersion={currentVersion}
       />
+
+      {/* 版本详情弹窗 */}
+      <Dialog
+        open={selectedEntry !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEntry(null)
+        }}
+      >
+        <DialogContent className="max-w-2xl gap-3 p-4">
+          <DialogHeader className="space-y-1">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <i className="fa-solid fa-code-branch text-primary" />
+              <span className="font-mono tabular-nums">v{selectedEntry?.version}</span>
+            </DialogTitle>
+            <DialogDescription className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="tabular-nums">{selectedEntry?.date}</span>
+              {selectedEntry && pickHistoryTitle(selectedEntry, historyLanguage) && (
+                <span>· {pickHistoryTitle(selectedEntry, historyLanguage)}</span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedEntry && (
+            <div className="max-h-[55vh] overflow-y-auto rounded-md border p-3 custom-scrollbar">
+              <MarkdownContent content={pickHistoryContent(selectedEntry, historyLanguage)} />
+            </div>
+          )}
+          <DialogFooter>
+            <Button size="sm" onClick={() => setSelectedEntry(null)}>
+              {t('common.close')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

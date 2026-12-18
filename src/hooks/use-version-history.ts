@@ -10,7 +10,7 @@ export type VersionHistoryState =
   | { status: 'done'; data: VersionHistoryFile }
   | { status: 'error'; message: string }
 
-/** 模块级缓存：多个组件（更新历史 / 更新弹窗）共享同一次远程拉取结果 */
+/** 模块级缓存：多个组件（更新历史 / 更新弹窗）共享同一份本地嵌入的版本历史 */
 let cachedHistory: VersionHistoryFile | null = null
 let inflightHistory: Promise<VersionHistoryFile> | null = null
 
@@ -62,7 +62,8 @@ export function findHistoryEntry(
 /**
  * 加载版本历史（`version_history.json`）
  *
- * 首次调用拉取远程内容，后续调用命中模块级缓存；`refresh()` 强制重新拉取。
+ * 首次调用从后端读取本地嵌入内容，后续调用命中模块级缓存；
+ * `refresh()` 强制重新读取。
  */
 export function useVersionHistory(options?: { enabled?: boolean }) {
   const enabled = options?.enabled !== false
