@@ -1788,18 +1788,27 @@ fn main() {
                 }
             });
 
-            // ===== 启动期异步检查更新 =====
-            // 应用启动后异步拉取一次 GitHub latest.json，无论是否有更新（或请求失败）
-            // 都通过 `update-check-result` 事件推送给前端；前端据此决定是否在标题栏
-            // 展示更新入口。延迟 3 秒发起，确保前端已完成事件监听注册。
+            // ===== 自动检查更新（首次 10 秒后，此后每 4 小时一次）=====
+            // 无论是否有更新（或请求失败）都通过 `update-check-result` 事件推送给前端；
+            // 前端据此决定是否在标题栏展示更新入口、是否自动弹出更新弹窗。
+            // 首次延迟 10 秒发起，确保前端已完成事件监听注册。
             let app_handle_for_update = app.handle().clone();
-            tauri::async_runtime::spawn(crate::core::trace_id_layer::enter_operation_async(
-                "update:check",
-                async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                    modules::update_version::run_update_check_and_emit(app_handle_for_update).await;
-                },
-            ));
+            tauri::async_runtime::spawn(async move {
+                const FIRST_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(10);
+                const CHECK_INTERVAL: std::time::Duration =
+                    std::time::Duration::from_secs(4 * 60 * 60);
+
+                tokio::time::sleep(FIRST_CHECK_DELAY).await;
+                loop {
+                    // 每次检查独立生成 trace_id，便于日志按单次检查关联
+                    let app = app_handle_for_update.clone();
+                    crate::core::trace_id_layer::enter_operation_async("update:check", async move {
+                        modules::update_version::run_update_check_and_emit(app).await;
+                    })
+                    .await;
+                    tokio::time::sleep(CHECK_INTERVAL).await;
+                }
+            });
 
             Ok(())
         })

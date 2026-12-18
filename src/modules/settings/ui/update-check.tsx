@@ -109,6 +109,47 @@ function stripV(v: string): string {
 const DOWNLOAD_CANCELLED_MARKER = '__UPDATE_DOWNLOAD_CANCELLED__'
 
 /**
+ * 被用户「忽略此次更新」的版本号持久化键（localStorage）
+ *
+ * 记录后：同一版本不再自动弹出更新弹窗、标题栏更新图标也隐藏；
+ * 后续检查到更高版本时自动失效。
+ */
+const SKIPPED_VERSION_STORAGE_KEY = 'icode-skip-update-version'
+
+/** 读取被忽略的版本号（读取失败返回空串） */
+export function getSkippedUpdateVersion(): string {
+  try {
+    return localStorage.getItem(SKIPPED_VERSION_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** 记录被忽略的版本号（写入失败静默忽略） */
+export function skipUpdateVersion(version: string): void {
+  try {
+    localStorage.setItem(SKIPPED_VERSION_STORAGE_KEY, stripV(version))
+  } catch {
+    // localStorage 不可用时仅本次会话内通过调用方状态生效
+  }
+}
+
+/** 判断某版本是否已被用户忽略 */
+export function isUpdateVersionSkipped(version: string | undefined | null): boolean {
+  if (!version) return false
+  const skipped = getSkippedUpdateVersion()
+  return skipped !== '' && skipped === stripV(version)
+}
+
+/**
+ * 本次会话内已关闭（但未忽略）的更新弹窗版本
+ *
+ * 避免每 4 小时周期检查重复弹出同一个已关闭的弹窗；
+ * 标题栏更新图标仍然保留，用户可随时点击打开。
+ */
+let dismissedVersionInSession = ''
+
+/**
  * 更新包下载状态（共享状态）
  */
 type DownloadStatus = 'idle' | 'downloading' | 'done' | 'error'
@@ -229,9 +270,17 @@ interface UpdateCheckDialogProps {
   onOpenChange: (open: boolean) => void
   result: CheckUpdateResult | null
   currentVersion: string
+  /** 用户点击「忽略此次更新」后的回调（默认仅持久化忽略版本） */
+  onSkipUpdate?: (version: string) => void
 }
 
-export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }: UpdateCheckDialogProps) {
+export function UpdateCheckDialog({
+  open,
+  onOpenChange,
+  result,
+  currentVersion,
+  onSkipUpdate,
+}: UpdateCheckDialogProps) {
   const { t, i18n } = useTranslation()
   const hasUpdate = result?.has_update ?? false
   // 版本历史（更新弹窗优先使用 version_history.json 中的多语言说明，失败时回退 latest.json notes）
@@ -315,6 +364,16 @@ export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }
     }
     onOpenChange(false)
   }, [onOpenChange])
+
+  // 忽略此次更新：记录当前最新版本号，之后同一版本不再自动弹出更新弹窗
+  const handleSkipUpdate = useCallback(() => {
+    const version = result?.latest_version
+    if (version) {
+      skipUpdateVersion(version)
+      onSkipUpdate?.(version)
+    }
+    onOpenChange(false)
+  }, [result?.latest_version, onSkipUpdate, onOpenChange])
 
   const downloadPercent = isBusy && dlTotal > 0
     ? Math.round((dlDownloaded / dlTotal) * 100)
@@ -444,23 +503,35 @@ export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }
             </div>
           )}
 
-          {/* 非完成状态：三个功能按钮 */}
+          {/* 非完成状态：功能按钮 */}
           {!isDone && (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => handleOpenChange(false)}
                 >
-                  {t('common.cancel')}
+                  {t('common.close')}
                 </Button>
+                {hasUpdate && !isBusy && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleSkipUpdate}
+                    title={t('settings.about.skipThisUpdateHint')}
+                  >
+                    <i className="fa-solid fa-bell-slash mr-1.5 text-xs" />
+                    {t('settings.about.skipThisUpdate')}
+                  </Button>
+                )}
                 {hasUpdate && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={openDownloadPage}
                     disabled={isBusy}
+                    title={t('settings.about.openDownloadPage')}
                   >
                     <i className="fa-solid fa-arrow-up-right-from-square mr-1.5 text-xs" />
                     {t('settings.about.openDownloadPage')}
@@ -479,7 +550,7 @@ export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }
                   )} />
                   {isBusy
                     ? t('settings.about.downloading')
-                    : t('settings.about.downloadUpdate')}
+                    : t('settings.about.installAndRestart')}
                 </Button>
               )}
             </>
@@ -589,22 +660,39 @@ export function UpdateCheck() {
 }
 
 /**
- * 标题栏更新指示器
+ * 标题栏更新指示器 + 自动更新弹窗
  *
- * 监听后端启动期推送的 `update-check-result` 事件：
- * - 当 `has_update=true` 且 `is_beta=false` 时，在 i-code 标题右侧展示更新 icon；
- * - 点击 icon 打开复用的 `UpdateCheckDialog`；
- * - 当事件返回无更新或最新版本为 beta 时，icon 自动隐藏（实现自动关闭）。
+ * 监听后端定时推送的 `update-check-result` 事件（首次启动 10 秒后，之后每 4 小时）：
+ * - 当 `has_update=true` 且 `is_beta=false` 时：
+ *   - 若该版本已被用户「忽略此次更新」，仅隐藏图标与弹窗；
+ *   - 否则自动弹出 `UpdateCheckDialog`（支持关闭 / 忽略此次更新 / 安装并重启）；
+ *   - 同时在标题栏展示更新 icon，点击可再次打开弹窗；
+ * - 当事件返回无更新或最新版本为 beta 时，icon 与弹窗自动关闭。
  */
 export function UpdateCheckIndicator() {
   const { t } = useTranslation()
   const [result, setResult] = useState<CheckUpdateResult | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [skippedVersion, setSkippedVersion] = useState(() => getSkippedUpdateVersion())
 
   useEffect(() => {
     let unlisten: UnlistenFn | undefined
     listen<CheckUpdateResult>(BACKEND_EVENTS.UPDATE_CHECK_RESULT, (event) => {
-      setResult(event.payload)
+      const payload = event.payload
+      setResult(payload)
+      const version = stripV(payload.latest_version ?? '')
+      const alreadyDismissed = version !== '' && version === dismissedVersionInSession
+      const shouldPrompt =
+        payload.has_update &&
+        !payload.is_beta &&
+        !isUpdateVersionSkipped(payload.latest_version) &&
+        !alreadyDismissed
+      // 有可用正式版更新且未被忽略/本次会话未关闭过：自动弹出更新弹窗
+      if (shouldPrompt) {
+        setDialogOpen(true)
+      } else if (!payload.has_update || payload.is_beta) {
+        setDialogOpen(false)
+      }
     }).then((fn) => {
       unlisten = fn
     })
@@ -613,7 +701,10 @@ export function UpdateCheckIndicator() {
     }
   }, [])
 
-  const showIcon = (result?.has_update ?? false) && !(result?.is_beta ?? false)
+  const skipped =
+    (skippedVersion !== '' && skippedVersion === stripV(result?.latest_version ?? '')) ||
+    isUpdateVersionSkipped(result?.latest_version)
+  const showIcon = (result?.has_update ?? false) && !(result?.is_beta ?? false) && !skipped
   if (!showIcon) return null
 
   return (
@@ -629,9 +720,16 @@ export function UpdateCheckIndicator() {
       </button>
       <UpdateCheckDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(next) => {
+          // 用户直接关闭弹窗（未忽略更新）：记录本次会话已关闭的版本，避免周期检查重复弹出
+          if (!next && result?.has_update) {
+            dismissedVersionInSession = stripV(result.latest_version ?? '')
+          }
+          setDialogOpen(next)
+        }}
         result={result}
         currentVersion={result?.current_version ?? ''}
+        onSkipUpdate={(version) => setSkippedVersion(stripV(version))}
       />
     </>
   )

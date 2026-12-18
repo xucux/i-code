@@ -39,6 +39,7 @@
     ],
     "windows": {
       "nsis": {
+        "template": "nsis/installer.nsi",
         "languages": [
           "SimpChinese",
           "English"

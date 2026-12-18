@@ -20,21 +20,19 @@ const GITHUB_BASE: &str = "https://github.com/xucux/i-code/releases/latest/downl
 ///
 /// 返回 `(更新来源, 镜像前缀, GitHub 独立更新代理)`：
 /// - `update_source`：`github` 或 `mirror`（旧字段 `update_mirror_enabled` 已同步）
-/// - `mirror_prefix`：镜像前缀地址（归一化为以 `/` 结尾）
+/// - `mirror_prefix`：用户配置的镜像前缀地址（归一化为以 `/` 结尾）；
+///   空字符串表示**未配置**镜像源（此时检查/下载直接回退 GitHub 源）
 /// - `proxy_url`：GitHub 源的独立加速代理（空表示直连）
 fn load_update_config(app: &tauri::AppHandle) -> (UpdateSource, String, String) {
-    let default_url = crate::modules::settings::types::default_update_mirror_url();
     if let Some(state) = app.try_state::<crate::modules::settings::SettingsServiceHandle>() {
         if let Ok(dto) = state.service().get_settings() {
-            let prefix = if dto.update_mirror_url.trim().is_empty() {
-                default_url
+            let raw = dto.update_mirror_url.trim().to_string();
+            let prefix = if raw.is_empty() {
+                String::new()
+            } else if raw.ends_with('/') {
+                raw
             } else {
-                dto.update_mirror_url.trim().to_string()
-            };
-            let prefix = if prefix.ends_with('/') {
-                prefix
-            } else {
-                format!("{prefix}/")
+                format!("{raw}/")
             };
             return (
                 dto.update_source,
@@ -43,28 +41,41 @@ fn load_update_config(app: &tauri::AppHandle) -> (UpdateSource, String, String) 
             );
         }
     }
-    (UpdateSource::Mirror, default_url, String::new())
+    (UpdateSource::Mirror, String::new(), String::new())
 }
 
-/// 解析更新请求的目标地址与客户端构造策略
+/// 解析更新请求的候选地址与客户端构造策略（按优先级排序）
 ///
-/// - `mirror` 源：地址为 `{镜像前缀}{GitHub 原始 URL}`，客户端**强制直连**
-///   （`no_proxy()`），不受全局代理或更新代理影响；
+/// - `mirror` 源：优先镜像源 `{镜像前缀}{GitHub 原始 URL}`，客户端**强制直连**
+///   （`no_proxy()`），不受全局代理或更新代理影响；镜像源未配置或不可用时回退 GitHub；
 /// - `github` 源：地址为原始 GitHub URL，若配置了 `update_proxy_url` 则使用该独立
 ///   加速代理，否则同样强制直连——两种来源都不走全局代理。
-fn resolve_update_request(app: &tauri::AppHandle, original_url: &str) -> (String, Option<String>) {
+///
+/// GitHub 源始终作为最后一个兜底候选。
+type UpdateCandidate = (String, Option<String>);
+
+fn resolve_update_candidates(app: &tauri::AppHandle, original_url: &str) -> Vec<UpdateCandidate> {
     let (source, prefix, proxy_url) = load_update_config(app);
-    match source {
-        UpdateSource::Mirror => (format!("{prefix}{original_url}"), None),
-        UpdateSource::Github => {
-            let proxy = if proxy_url.is_empty() {
-                None
-            } else {
-                Some(proxy_url)
-            };
-            (original_url.to_string(), proxy)
-        }
+    let github_proxy = if proxy_url.is_empty() {
+        None
+    } else {
+        Some(proxy_url)
+    };
+    let mut candidates: Vec<UpdateCandidate> = Vec::new();
+    if source == UpdateSource::Mirror && !prefix.trim().is_empty() {
+        candidates.push((format!("{prefix}{original_url}"), None));
     }
+    candidates.push((original_url.to_string(), github_proxy));
+    candidates
+}
+
+/// 更新检查/下载的最大尝试次数（镜像源失败回退 GitHub，最多尝试 3 次）
+const MAX_UPDATE_ATTEMPTS: usize = 3;
+
+/// 按候选列表取第 `attempt` 次尝试的目标（候选耗尽后停留在最后一个候选重试）
+fn pick_candidate(candidates: &[UpdateCandidate], attempt: usize) -> &UpdateCandidate {
+    let idx = attempt.min(candidates.len().saturating_sub(1));
+    &candidates[idx]
 }
 
 /// 构造更新专用 HTTP 客户端
@@ -195,8 +206,9 @@ fn is_beta_version(version: &str) -> bool {
 /// 执行一次更新检查的核心逻辑（供 Command 与启动期事件推送复用）
 ///
 /// 拉取 GitHub Releases 的 `latest.json`（或镜像源），与当前版本比较，返回结构化结果。
+/// 镜像源失败时回退到 GitHub 源，最多尝试 [`MAX_UPDATE_ATTEMPTS`] 次。
 async fn check_update_internal(app: &tauri::AppHandle) -> Result<CheckUpdateResult, String> {
-    let (url, proxy_url) = resolve_update_request(app, GITHUB_BASE);
+    let candidates = resolve_update_candidates(app, GITHUB_BASE);
     let current_version = app
         .config()
         .version
@@ -204,45 +216,69 @@ async fn check_update_internal(app: &tauri::AppHandle) -> Result<CheckUpdateResu
         .unwrap_or_else(|| "0.0.1".into());
 
     tracing::info!("[check_update] current version: {}", current_version);
-    tracing::info!("[check_update] fetching: {}", url);
 
-    let client = build_update_client(std::time::Duration::from_secs(15), proxy_url.as_deref())?;
+    let mut last_err = String::from("没有可用的更新源");
+    for attempt in 0..MAX_UPDATE_ATTEMPTS {
+        let (url, proxy_url) = pick_candidate(&candidates, attempt);
+        tracing::info!(
+            "[check_update] 第 {}/{} 次尝试 fetching: {}",
+            attempt + 1,
+            MAX_UPDATE_ATTEMPTS,
+            url
+        );
 
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("请求 latest.json 失败: {}", e))?;
+        let result: Result<CheckUpdateResult, String> = async {
+            let client =
+                build_update_client(std::time::Duration::from_secs(15), proxy_url.as_deref())?;
 
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
+            let resp = client
+                .get(url)
+                .send()
+                .await
+                .map_err(|e| format!("请求 latest.json 失败: {}", e))?;
+
+            if !resp.status().is_success() {
+                return Err(format!("HTTP {}", resp.status()));
+            }
+
+            let update: UpdateInfo = resp
+                .json()
+                .await
+                .map_err(|e| format!("解析 latest.json 失败: {}", e))?;
+
+            let has_update = is_newer_version(&update.version, &current_version);
+            let is_beta = is_beta_version(&update.version);
+
+            tracing::info!(
+                "[check_update] remote: {}, current: {}, has_update: {}, is_beta: {}",
+                update.version,
+                current_version,
+                has_update,
+                is_beta
+            );
+
+            Ok(CheckUpdateResult {
+                has_update,
+                is_beta,
+                current_version: current_version.clone(),
+                latest_version: update.version,
+                notes: update.notes,
+                pub_date: update.pub_date,
+                platforms: update.platforms,
+            })
+        }
+        .await;
+
+        match result {
+            Ok(r) => return Ok(r),
+            Err(e) => {
+                tracing::warn!("[check_update] 第 {} 次尝试失败: {}", attempt + 1, e);
+                last_err = e;
+            }
+        }
     }
 
-    let update: UpdateInfo = resp
-        .json()
-        .await
-        .map_err(|e| format!("解析 latest.json 失败: {}", e))?;
-
-    let has_update = is_newer_version(&update.version, &current_version);
-    let is_beta = is_beta_version(&update.version);
-
-    tracing::info!(
-        "[check_update] remote: {}, current: {}, has_update: {}, is_beta: {}",
-        update.version,
-        current_version,
-        has_update,
-        is_beta
-    );
-
-    Ok(CheckUpdateResult {
-        has_update,
-        is_beta,
-        current_version,
-        latest_version: update.version,
-        notes: update.notes,
-        pub_date: update.pub_date,
-        platforms: update.platforms,
-    })
+    Err(last_err)
 }
 
 /// 检查 GitHub Releases 是否有新版本（前端手动触发）
@@ -254,7 +290,7 @@ pub async fn check_update(app: tauri::AppHandle) -> Result<CheckUpdateResult, St
 /// 下载更新安装包并触发安装
 ///
 /// 流程：
-///   1. 通过 reqwest 流式下载安装包到系统临时目录
+///   1. 通过 reqwest 流式下载安装包到系统临时目录（镜像源失败回退 GitHub，最多尝试 3 次）
 ///   2. 下载过程中通过 `update-download-progress` 事件推送进度
 ///   3. 下载过程中检测取消标志（`cancel_update_download` 置位），中止并清理临时文件
 ///   4. 下载完成后根据平台打开/执行安装包
@@ -276,68 +312,104 @@ pub async fn download_and_install_update(
     // 重置取消标志，开始一次全新下载
     DOWNLOAD_CANCELLED.store(false, Ordering::SeqCst);
 
-    // 按用户配置的更新源与独立代理解析下载地址与客户端（不走全局代理）
-    let (download_url, proxy_url) = resolve_update_request(&app, &url);
-    tracing::info!("[download_update] 开始下载: {}", download_url);
-
-    let client = build_update_client(std::time::Duration::from_secs(300), proxy_url.as_deref())?;
-
-    let resp = client
-        .get(&download_url)
-        .send()
-        .await
-        .map_err(|e| format!("请求安装包失败: {}", e))?;
-
-    if !resp.status().is_success() {
-        return Err(format!("下载失败: HTTP {}", resp.status()));
-    }
-
-    let total = resp.content_length().unwrap_or(0);
-
-    // 保存到系统临时目录
+    let candidates = resolve_update_candidates(&app, &url);
     let temp_dir = std::env::temp_dir();
     let file_path = temp_dir.join(&file_name);
 
-    tracing::info!("[download_update] 保存到: {:?}", file_path);
+    let mut last_err = String::from("没有可用的更新源");
+    let mut downloaded_ok = false;
 
-    let mut file = tokio::fs::File::create(&file_path)
-        .await
-        .map_err(|e| format!("创建文件失败: {}", e))?;
+    for attempt in 0..MAX_UPDATE_ATTEMPTS {
+        let (download_url, proxy_url) = pick_candidate(&candidates, attempt);
+        tracing::info!(
+            "[download_update] 第 {}/{} 次尝试下载: {}",
+            attempt + 1,
+            MAX_UPDATE_ATTEMPTS,
+            download_url
+        );
 
-    let mut stream = resp.bytes_stream();
-    let mut downloaded: u64 = 0;
+        let client =
+            build_update_client(std::time::Duration::from_secs(300), proxy_url.as_deref())?;
 
-    while let Some(chunk) = stream.next().await {
-        // 用户请求停止下载：删除半成品文件并返回取消标记
-        if DOWNLOAD_CANCELLED.load(Ordering::SeqCst) {
+        let resp = match client.get(download_url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                last_err = format!("下载失败: HTTP {}", r.status());
+                tracing::warn!("[download_update] 第 {} 次尝试失败: {}", attempt + 1, last_err);
+                continue;
+            }
+            Err(e) => {
+                last_err = format!("请求安装包失败: {}", e);
+                tracing::warn!("[download_update] 第 {} 次尝试失败: {}", attempt + 1, last_err);
+                continue;
+            }
+        };
+
+        let total = resp.content_length().unwrap_or(0);
+
+        tracing::info!("[download_update] 保存到: {:?}", file_path);
+
+        let mut file = tokio::fs::File::create(&file_path)
+            .await
+            .map_err(|e| format!("创建文件失败: {}", e))?;
+
+        let mut stream = resp.bytes_stream();
+        let mut downloaded: u64 = 0;
+        let mut stream_err: Option<String> = None;
+
+        while let Some(chunk) = stream.next().await {
+            // 用户请求停止下载：删除半成品文件并返回取消标记
+            if DOWNLOAD_CANCELLED.load(Ordering::SeqCst) {
+                drop(file);
+                let _ = tokio::fs::remove_file(&file_path).await;
+                tracing::info!(
+                    "[download_update] 用户取消下载，已清理临时文件: {:?}",
+                    file_path
+                );
+                return Err(DOWNLOAD_CANCELLED_ERROR.into());
+            }
+
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(e) => {
+                    stream_err = Some(format!("下载中断: {}", e));
+                    break;
+                }
+            };
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| format!("写入文件失败: {}", e))?;
+            downloaded += chunk.len() as u64;
+
+            // 每 256KB 或下载完成时推送进度，避免事件过于频繁
+            if total == 0 || downloaded % (256 * 1024) < chunk.len() as u64 || downloaded == total {
+                let _ = app.emit(
+                    DOWNLOAD_PROGRESS_EVENT,
+                    DownloadProgress { downloaded, total },
+                );
+            }
+        }
+
+        if let Some(err) = stream_err {
+            // 流式下载中断：清理半成品，按候选源重试
             drop(file);
             let _ = tokio::fs::remove_file(&file_path).await;
-            tracing::info!("[download_update] 用户取消下载，已清理临时文件: {:?}", file_path);
-            return Err(DOWNLOAD_CANCELLED_ERROR.into());
+            last_err = err;
+            tracing::warn!("[download_update] 第 {} 次尝试中断: {}", attempt + 1, last_err);
+            continue;
         }
 
-        let chunk = chunk.map_err(|e| format!("下载中断: {}", e))?;
-        file.write_all(&chunk)
+        file.flush()
             .await
-            .map_err(|e| format!("写入文件失败: {}", e))?;
-        downloaded += chunk.len() as u64;
-
-        // 每 256KB 或下载完成时推送进度，避免事件过于频繁
-        if total == 0 || downloaded % (256 * 1024) < chunk.len() as u64 || downloaded == total {
-            let _ = app.emit(
-                DOWNLOAD_PROGRESS_EVENT,
-                DownloadProgress {
-                    downloaded,
-                    total,
-                },
-            );
-        }
+            .map_err(|e| format!("刷新文件缓冲失败: {}", e))?;
+        drop(file);
+        downloaded_ok = true;
+        break;
     }
 
-    file.flush()
-        .await
-        .map_err(|e| format!("刷新文件缓冲失败: {}", e))?;
-    drop(file);
+    if !downloaded_ok {
+        return Err(last_err);
+    }
 
     // 下载完成瞬间用户仍可能点击停止：安装前做最后一次取消检查
     if DOWNLOAD_CANCELLED.load(Ordering::SeqCst) {
@@ -351,11 +423,28 @@ pub async fn download_and_install_update(
     // 根据平台触发安装
     #[cfg(target_os = "windows")]
     {
-        // Windows：NSIS exe 或 MSI，直接启动安装程序
-        // NSIS 安装器会自动处理正在运行的实例
+        // Windows：NSIS 静默安装 + 安装完成后自动重启应用
+        //
+        // - `/S`：静默模式（无界面、无确认弹窗）
+        // - `/UPDATE`：更新模式（跳过 WebView2 下载与快捷方式重建）
+        // - `/R`：安装完成后由安装器重新启动主程序（`nsis_tauri_utils::RunAsUser`）
+        //
+        // 静默安装期间安装器会自动结束正在运行的实例，因此这里启动安装器后
+        // 主动优雅退出当前进程，避免被强杀导致数据库连接/日志刷盘不完整。
         std::process::Command::new(&file_path)
+            .args(["/S", "/UPDATE", "/R"])
             .spawn()
             .map_err(|e| format!("启动安装程序失败: {}", e))?;
+
+        let app_handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // 给安装器留出启动时间、并让前端有机会展示「安装程序已启动」提示后，
+            // 再优雅退出当前实例：安装器（/S 静默模式）会接管并替换文件，
+            // 安装完成后由 `/R` 自动重新启动应用。
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+            tracing::info!("[download_update] 静默安装已启动，退出当前实例以便完成替换");
+            app_handle.exit(0);
+        });
     }
 
     #[cfg(target_os = "macos")]
