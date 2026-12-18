@@ -71,10 +71,10 @@ jobs:
         id: get_version
         run: echo "version=${RELEASE_TAG#v}" >> $GITHUB_OUTPUT
 
-      # 从 CHANGELOG.md 中提取当前版本对应的章节，写入临时文件作为 Release body
-      # 避免将整个 changelog 历史全部带入发布说明
+      # 从 version_history.json 中提取当前版本对应的内容，写入临时文件作为 Release body
+      # 避免将整个版本历史全部带入发布说明
       # Beta 版本会额外添加「预览版」说明标题
-      - name: Extract release body from CHANGELOG.md
+      - name: Extract release body from version_history.json
         shell: bash
         run: |
           set -euo pipefail
@@ -84,6 +84,10 @@ jobs:
             --version="$VERSION" \
             $BETA_FLAG \
             --notes-only > release_body.md
+          if [ ! -s release_body.md ]; then
+            echo "::error::No version_history.json entry found for version $VERSION"
+            exit 1
+          fi
           echo "Extracted release body for v$VERSION, wrote $(wc -c < release_body.md) bytes"
 
       # 创建 draft Release，构建完成后由 tauri-action 上传产物

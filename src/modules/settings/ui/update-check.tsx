@@ -20,6 +20,13 @@ import { BACKEND_EVENTS } from '@/core/events'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { MarkdownContent } from '@/components/ui/markdown-content'
+import {
+  findHistoryEntry,
+  pickHistoryContent,
+  pickHistoryTitle,
+  resolveHistoryLanguage,
+  useVersionHistory,
+} from '@/hooks/use-version-history'
 
 const GITHUB_REPO = 'xucux/i-code'
 const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases/latest`
@@ -225,8 +232,19 @@ interface UpdateCheckDialogProps {
 }
 
 export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }: UpdateCheckDialogProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const hasUpdate = result?.has_update ?? false
+  // 版本历史（更新弹窗优先使用 version_history.json 中的多语言说明，失败时回退 latest.json notes）
+  const { state: history } = useVersionHistory({ enabled: open })
+  const historyLanguage = resolveHistoryLanguage(i18n.language ?? 'zh-CN')
+  const historyEntry =
+    history.status === 'done' && result?.latest_version
+      ? findHistoryEntry(history.data, result.latest_version)
+      : undefined
+  const notesContent = historyEntry
+    ? pickHistoryContent(historyEntry, historyLanguage)
+    : (result?.notes ?? '')
+  const notesTitle = historyEntry ? pickHistoryTitle(historyEntry, historyLanguage) : ''
   // 下载状态走共享 store：弹窗关闭后下载继续，重新打开时进度不丢失
   const dlStatus = useUpdateDownloadStore((s) => s.status)
   const dlDownloaded = useUpdateDownloadStore((s) => s.downloaded)
@@ -364,15 +382,18 @@ export function UpdateCheckDialog({ open, onOpenChange, result, currentVersion }
         )}
 
         {/* 更新日志 */}
-        {result?.notes && (
+        {notesContent && (
           <div className="px-4 py-3">
             <div className="max-h-52 overflow-y-auto rounded-md border p-3 custom-scrollbar">
-              <MarkdownContent content={result.notes} />
+              {notesTitle && (
+                <div className="mb-2 text-sm font-semibold">{notesTitle}</div>
+              )}
+              <MarkdownContent content={notesContent} />
             </div>
           </div>
         )}
 
-        {result && !result.notes && (
+        {result && !notesContent && (
           <p className="px-4 pt-3 text-xs text-muted-foreground">
             {t('settings.about.noReleaseNotes')}
           </p>

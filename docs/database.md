@@ -1478,14 +1478,14 @@ i-code 的代理配置分**两层**，分别存于 `app_settings`（全局）与
 ```json
 {
   "connection": 60000,
-  "response": 300000
+  "response": 3600000
 }
 ```
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `connection` | `number` | 60000 | TCP 连接超时（毫秒） |
-| `response` | `number` | 300000 | SSE 流响应超时（毫秒），每次收到数据块后重置 |
+| `response` | `number` | 3600000 | SSE 流响应超时（毫秒），每次收到数据块后重置 |
 
 ### 5.8 `RetryConfig` JSON
 

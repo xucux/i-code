@@ -133,6 +133,11 @@ function getAuthMethodOptions(t: (key: string) => string, _providerType: string)
 /** OAuth 浏览器授权流程超时时间（秒） */
 const OAUTH_TIMEOUT_SECONDS = 120
 
+/** 供应商默认连接超时（毫秒） */
+const DEFAULT_TIMEOUT_CONNECTION_MS = 25000
+/** 供应商默认响应超时（毫秒） */
+const DEFAULT_TIMEOUT_RESPONSE_MS = 3600000
+
 function isOAuthMethod(method: AuthMethod): boolean {
   return [
     'oauth2',
@@ -674,8 +679,8 @@ export function ProviderForm({ open, onOpenChange, provider, initialValues, buil
   const [balanceProviderJson, setBalanceProviderJson] = useState('')
   const [proxyMode, setProxyMode] = useState<'global' | 'direct' | 'socks' | 'http'>('global')
   const [proxyUrl, setProxyUrl] = useState('')
-  const [timeoutConnection, setTimeoutConnection] = useState(25000)
-  const [timeoutResponse, setTimeoutResponse] = useState(120000)
+  const [timeoutConnection, setTimeoutConnection] = useState(DEFAULT_TIMEOUT_CONNECTION_MS)
+  const [timeoutResponse, setTimeoutResponse] = useState(DEFAULT_TIMEOUT_RESPONSE_MS)
   const [maxRetries, setMaxRetries] = useState(8)
   const [retryInterval, setRetryInterval] = useState(2000)
 
@@ -825,11 +830,11 @@ export function ProviderForm({ open, onOpenChange, provider, initialValues, buil
       // 解析 timeoutJson
       try {
         const timeout = provider.timeoutJson ? JSON.parse(provider.timeoutJson) as { connection?: number; response?: number } : null
-        setTimeoutConnection(timeout?.connection ?? 25000)
-        setTimeoutResponse(timeout?.response ?? 120000)
+        setTimeoutConnection(timeout?.connection ?? DEFAULT_TIMEOUT_CONNECTION_MS)
+        setTimeoutResponse(timeout?.response ?? DEFAULT_TIMEOUT_RESPONSE_MS)
       } catch {
-        setTimeoutConnection(25000)
-        setTimeoutResponse(120000)
+        setTimeoutConnection(DEFAULT_TIMEOUT_CONNECTION_MS)
+        setTimeoutResponse(DEFAULT_TIMEOUT_RESPONSE_MS)
       }
       // 解析 retryJson
       try {
@@ -901,8 +906,8 @@ export function ProviderForm({ open, onOpenChange, provider, initialValues, buil
       setBalanceProviderJson('')
       setProxyMode('global')
       setProxyUrl('')
-      setTimeoutConnection(25000)
-      setTimeoutResponse(120000)
+      setTimeoutConnection(DEFAULT_TIMEOUT_CONNECTION_MS)
+      setTimeoutResponse(DEFAULT_TIMEOUT_RESPONSE_MS)
       setMaxRetries(8)
       setRetryInterval(2000)
       setScriptVariables([])
@@ -969,7 +974,7 @@ export function ProviderForm({ open, onOpenChange, provider, initialValues, buil
     })
 
     // 构建 timeoutJson（仅非默认值时提交）
-    const timeoutJson = (timeoutConnection !== 25000 || timeoutResponse !== 120000)
+    const timeoutJson = (timeoutConnection !== DEFAULT_TIMEOUT_CONNECTION_MS || timeoutResponse !== DEFAULT_TIMEOUT_RESPONSE_MS)
       ? JSON.stringify({ connection: timeoutConnection, response: timeoutResponse })
       : undefined
 

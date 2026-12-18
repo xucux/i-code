@@ -3,6 +3,8 @@
 //! 与前端 `src/modules/settings/types.ts` 对齐。
 //! 序列化字段使用 camelCase，确保前后端 JSON 字段名一致。
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::modules::backup::types::BackupSettings;
@@ -213,6 +215,35 @@ impl Default for LogLevel {
     fn default() -> Self {
         Self::Info
     }
+}
+
+/// 版本历史文件（`version_history.json`）
+///
+/// 对应仓库根目录 `version_history.json`，供设置页「更新历史」与更新弹窗展示，
+/// 同时作为发版脚本生成 Release body / `latest.json` notes 的内容来源。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionHistoryFile {
+    /// 结构版本号
+    pub schema_version: u32,
+    /// 版本条目列表（按版本号从新到旧排列）
+    pub versions: Vec<VersionHistoryEntry>,
+}
+
+/// 单个版本的历史记录
+///
+/// `title` 与 `content` 按语言代码（如 `zh-CN` / `en`）存放，
+/// 前端根据当前界面语言选择对应文案，缺失时回退。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionHistoryEntry {
+    /// 版本号（不含 v 前缀）
+    pub version: String,
+    /// 发布日期（YYYY-MM-DD）
+    pub date: String,
+    /// 多语言标题
+    pub title: HashMap<String, String>,
+    /// 多语言 Markdown 正文
+    pub content: HashMap<String, String>,
 }
 
 /// 标题栏信息展示配置

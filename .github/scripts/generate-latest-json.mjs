@@ -4,7 +4,7 @@
  * generate-latest-json.mjs — 生成 latest.json（Tauri 自动更新用）
  *
  * 功能：
- *   1. 从 CHANGELOG.md 提取指定版本的 notes（与 release body 同源）
+ *   1. 从 version_history.json 提取指定版本的 notes（与 release body 同源）
  *   2. 扫描 assets 目录，组装各平台安装包 URL 与签名
  *   3. 输出 latest.json 或仅输出 notes（用于 release body）
  *
@@ -34,7 +34,7 @@
  *   --tag          完整 Git tag（含 v 前缀）
  *   --repo         GitHub 仓库，格式 owner/repo
  *   --assets-dir   包含已下载安装包与 .sig 文件的目录
- *   --changelog    CHANGELOG.md 路径，默认 ./CHANGELOG.md
+ *   --history      version_history.json 路径，默认 ./version_history.json
  *   --beta         标记为预览版，notes 会添加「预览版」说明
  *   --notes-only   仅输出 notes 内容到 stdout
  *   --output       latest.json 输出路径，默认 ./latest.json
@@ -42,6 +42,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'fs';
 import { resolve } from 'path';
+import { extractVersionNotes, resolveHistoryPath } from './version-history.mjs';
 
 /**
  * 从版本号中自动判断是否为 beta，并提取正式版本号
@@ -86,53 +87,17 @@ function parseArgs() {
 }
 
 /**
- * 从 CHANGELOG.md 提取指定版本的 notes 内容
+ * 从 version_history.json 提取指定版本的 notes 内容
  *
- * @param {string} changelogPath  CHANGELOG.md 绝对路径
- * @param {string} version        版本号（不含 v 前缀）
- * @param {boolean} isBeta       是否为预览版
+ * @param {string} historyPath  version_history.json 绝对路径
+ * @param {string} version      版本号（不含 v 前缀）
+ * @param {boolean} isBeta      是否为预览版
  * @returns {string} 提取的 notes 文本
  */
-function extractNotes(changelogPath, version, isBeta) {
-  console.warn(`[extractNotes] changelog: ${changelogPath}`);
+function extractNotes(historyPath, version, isBeta) {
+  console.warn(`[extractNotes] history: ${historyPath}`);
   console.warn(`[extractNotes] lookup version: "${version}", isBeta: ${isBeta}`);
-
-  const content = readFileSync(changelogPath, 'utf-8');
-  const lines = content.split('\n');
-  let found = false;
-  const notes = [];
-  // Beta 版本在标题前添加预览版说明
-  if (isBeta) {
-    notes.push('> [!WARNING]');
-    notes.push('> 🚨 该版本为预览版（Beta），可能包含未完善的功能 🚧');
-    notes.push('>');
-    notes.push('> 🚨 This version is a preview (Beta) and may contain incomplete features 🚧.');
-    notes.push('');
-  }
-
-  for (const line of lines) {
-    // 遇到下一个 ## 标题时停止（已找到目标节后）
-    if (found && line.startsWith('## ')) break;
-
-    // 匹配目标版本行：## [version] ...
-    if (!found && line.startsWith('## ') && line.includes(`[${version}]`)) {
-      found = true;
-      console.warn(`[extractNotes] found section: "${line.trim()}"`);
-      
-    }
-
-    if (found) {
-      notes.push(line);
-    }
-  }
-
-  const result = notes.join('\n').trim();
-  if (!result) {
-    console.error(`[extractNotes] ⚠ No section found for version "${version}" in CHANGELOG.md`);
-  } else {
-    console.warn(`[extractNotes] extracted ${result.split('\n').length} lines of notes`);
-  }
-  return result;
+  return extractVersionNotes(historyPath, version, isBeta);
 }
 
 /**
@@ -283,7 +248,7 @@ function main() {
     console.error('  --tag=v0.0.1            完整 Git tag（默认 v{version}）');
     console.error('  --repo=owner/repo       GitHub 仓库');
     console.error('  --assets-dir=./dl       已下载安装包与 .sig 的目录');
-    console.error('  --changelog=CHANGELOG.md CHANGELOG.md 路径');
+    console.error('  --history=version_history.json version_history.json 路径');
     console.error('  --beta                  标记为预览版');
     console.error('  --notes-only            仅输出 notes 到 stdout');
     console.error('  --output=latest.json    latest.json 输出路径');
@@ -303,11 +268,15 @@ function main() {
   console.warn(`[main] is beta:          ${isBeta}`);
   console.warn(`[main] beta source:      ${autoBeta ? 'auto-detected from version' : args.beta ? '--beta flag' : 'N/A'}`);
 
-  const changelogPath = resolve(process.cwd(), args.changelog || 'CHANGELOG.md');
-  console.warn(`[main] changelog path: ${changelogPath}`);
+  const historyPath = resolveHistoryPath(args.history);
+  console.warn(`[main] version history path: ${historyPath}`);
 
-  // 1. 用正式版本号（不含 -beta 后缀）查询 changelog
-  const notes = extractNotes(changelogPath, baseVersion, isBeta);
+  // 1. 用正式版本号（不含 -beta 后缀）查询 version_history.json
+  const notes = extractNotes(historyPath, baseVersion, isBeta);
+  if (!notes) {
+    console.error(`[main] ✗ No version_history.json entry found for version "${baseVersion}".`);
+    process.exit(1);
+  }
 
   // 2. --notes-only 模式：仅输出 notes 到 stdout，用于 release body
   if (args['notes-only']) {

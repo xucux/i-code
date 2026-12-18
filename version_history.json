@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "versions": [
+    {
+      "version": "0.4.6",
+      "date": "2026-12-19",
+      "title": {
+        "zh-CN": "供应商默认响应超时调整为 1 小时",
+        "en": "Default provider response timeout increased to 1 hour"
+      },
+      "content": {
+        "zh-CN": "> [!IMPORTANT]\n> 数据库结构变更：历史供应商响应超时配置将在升级后首次启动时自动统一为 3600000ms。\n\n### 🔄变更\n\n- **供应商默认响应超时调整为 1 小时**：新建 / 编辑供应商表单的响应超时默认值由 120000ms 调整为 3600000ms，直连流式请求未配置超时时的默认响应头超时同步调整为 3600000ms；升级后首次启动自动将历史供应商配置中的响应超时统一为 3600000ms（保留各自的连接超时设置）",
+        "en": "> [!IMPORTANT]\n> Database schema change: historical provider response timeout settings will be unified to 3600000ms on first launch after upgrade.\n\n### 🔄Changed\n\n- **Default provider response timeout increased to 1 hour**: The default response timeout in the create/edit provider form is changed from 120000ms to 3600000ms, and the default response header timeout for direct streaming requests without a configured timeout is also changed to 3600000ms; on first launch after upgrade, existing provider response timeouts are unified to 3600000ms (individual connection timeout settings are preserved)."
+      }
+    },
+    {
+      "version": "0.4.5",
+      "date": "2026-12-18",
+      "title": {
+        "zh-CN": "更新源设置与设置页 Tab 分区",
+        "en": "Update source settings and tabbed settings page"
+      },
+      "content": {
+        "zh-CN": "> [!IMPORTANT]\n> 数据库结构变更：应用设置新增更新源、更新加速代理与左侧导航显隐配置项，升级后首次启动自动完成迁移。\n\n### 🚀新增\n\n- **更新源设置**：「设置 → 更新 → 更新源」支持在 GitHub 源与镜像源之间切换——GitHub 源可配置独立的更新加速代理（不受全局代理影响）；镜像源请求强制直连，不受任何代理影响。内置 `gh-proxy.org` / `ghproxy.net` / `ghfast.top` 三个镜像预设并支持自定义镜像地址\n- **独立「更新」Tab**：设置页新增「更新」Tab，集中提供更新源配置、手动检查更新与更新历史（原「关于」页的更新历史迁移至此）；「关于」页仅保留一个更新图标，点击跳转到「更新」Tab\n- **设置页顶部 Tab 分区**：设置页改为顶部多 Tab 布局（外观 / 网络 / 系统 / 数据 / 更新 / 关于），避免长列表滚动查找\n- **主题缩略图预览**：主题选择器为每个主题展示 SVG 缩略窗口概览（侧栏、卡片、主色按钮配色），直观对比各主题观感\n- **薄荷主题**：新增薄荷主题族（浅色 / 深色），与默认、Claude、DeepSeek、NVIDIA 共同组成 5 个主题族\n- **左侧导航显隐开关**：「设置 → 外观 → 左侧导航」可手动开关左侧菜单中的「视觉生成」与「社区」入口\n\n### 🔄变更\n\n- **主题选择改为「主题族 + 明暗开关」**：主题选择器只展示 5 个主题族，明暗模式由独立开关切换，缩略图随当前明暗态预览\n- **聊天 Markdown 渲染始终开启**：移除聊天 Markdown 渲染开关配置项，助手气泡默认按 Markdown 渲染；原偏好开关实现已注释保留",
+        "en": "> [!IMPORTANT]\n> Database schema change: application settings gain update source, update acceleration proxy, and sidebar visibility options. Migration runs automatically on first launch after upgrade.\n\n### 🚀Added\n\n- **Update source settings**: \"Settings → Update → Update Source\" supports switching between GitHub source and mirror source — GitHub source can use a dedicated update acceleration proxy (unaffected by the global proxy); mirror requests are forced direct and unaffected by any proxy. Includes `gh-proxy.org` / `ghproxy.net` / `ghfast.top` mirror presets and supports custom mirror URLs.\n- **Dedicated \"Update\" tab**: The settings page adds an \"Update\" tab that consolidates update source configuration, manual update checks, and update history (moved from the former \"About\" page); the \"About\" page keeps only an update icon that jumps to the \"Update\" tab.\n- **Top tab navigation on settings page**: The settings page is reorganized into top tabs (Appearance / Network / System / Data / Update / About) to avoid scrolling through a long list.\n- **Theme thumbnail previews**: The theme selector shows an SVG window preview for each theme (sidebar, cards, primary button colors) for intuitive comparison.\n- **Mint theme**: Adds a mint theme family (light / dark), forming 5 theme families together with Default, Claude, DeepSeek, and NVIDIA.\n- **Sidebar visibility switches**: \"Settings → Appearance → Sidebar\" lets users toggle the \"Vision Generation\" and \"Community\" entries in the left menu.\n\n### 🔄Changed\n\n- **Theme selection changed to \"theme family + light/dark switch\"**: The theme selector shows only the 5 theme families, with light/dark mode controlled by a separate switch; thumbnails preview the current mode.\n- **Chat Markdown rendering always on**: Removes the chat Markdown rendering setting; assistant bubbles render Markdown by default. The original preference switch implementation is kept commented out."
+      }
+    },
+    {
+      "version": "0.4.4",
+      "date": "2026-12-17",
+      "title": {
+        "zh-CN": "内置模型补充与匹配修复",
+        "en": "Built-in model updates and matching fixes"
+      },
+      "content": {
+        "zh-CN": "### 🚀新增\n\n- **内置模型补充**：新增 SenseNova 6.9 Flash（`sensenova-6.9-flash`）预设模型——1M 上下文、384K 最大输出、文本+图像输入、默认开启深度思考，推理力度支持 low/high/max（可关闭），适配商汤日日新 OpenAI 兼容协议\n- **内置模型补充**：新增 OpenAI GPT-6.3 Astra（`gpt-6.3-astra`）预设模型——1.05M 上下文、128K 最大输出、文本+图像输入、默认开启深度思考，支持可调推理力度\n\n### 🐞修复\n\n- **内置预设反向匹配误命中变体型号**：内置模型 ID 以目标 ID 开头时，仅当多余部分为纯数字版本/日期后缀才允许匹配，避免 `sensenova-6.8-flash` 被误识别为 `sensenova-6.8-flash-lite`；前后端匹配逻辑同步修正\n- **混元 Hy4 Flash 内置模型 ID 修正**：实际模型 ID 为 `hy4flash`（无连字符），修正内置预设 ID 及相关匹配测试\n- **内置预设匹配忽略分隔符差异**：官方模型 ID 与内置预设 ID 的分隔符写法不一致时（如 `hy4-flash-free` 对应 `hy4flash`），按归一化 ID（小写 + 去除 `-` `_` `.` 空白）做候选精确匹配，并在前缀匹配中优先选最长内置 ID，避免被更短的 `hy4` 抢先命中；前后端匹配逻辑同步修正",
+        "en": "### 🚀Added\n\n- **Built-in model addition**: Added SenseNova 6.9 Flash (`sensenova-6.9-flash`) preset — 1M context, 384K max output, text + image input, deep thinking enabled by default, reasoning effort supports low/high/max (can be disabled), compatible with SenseTime's OpenAI-compatible protocol.\n- **Built-in model addition**: Added OpenAI GPT-6.3 Astra (`gpt-6.3-astra`) preset — 1.05M context, 128K max output, text + image input, deep thinking enabled by default, adjustable reasoning effort.\n\n### 🐞Fixed\n\n- **Built-in preset reverse matching mis-hit variant models**: When a built-in model ID starts with the target ID, matching is now allowed only when the extra suffix is a pure numeric version/date suffix, preventing `sensenova-6.8-flash` from being misidentified as `sensenova-6.8-flash-lite`; matching logic synced on both frontend and backend.\n- **Hunyuan Hy4 Flash built-in model ID corrected**: The actual model ID is `hy4flash` (without a hyphen); built-in preset ID and related matching tests are corrected.\n- **Built-in preset matching ignores separator differences**: When official model IDs and built-in preset IDs use different separators (e.g. `hy4-flash-free` maps to `hy4flash`), candidate exact matching uses normalized IDs (lowercase + remove `-` `_` `.` whitespace), and prefix matching prefers the longest built-in ID to avoid being preempted by the shorter `hy4`; matching logic synced on both frontend and backend."
+      }
+    },
+    {
+      "version": "0.4.3",
+      "date": "2026-11-27",
+      "title": {
+        "zh-CN": "内置模型补充（GLM-5.4 / GPT-6.1 & 6.2）",
+        "en": "New built-in models (GLM-5.4 / GPT-6.1 & 6.2)"
+      },
+      "content": {
+        "zh-CN": "### 🚀新增\n\n- **内置模型补充**：新增智谱 GLM-5.4（`glm-5.4`）预设模型——首款 Loop Transformer 架构旗舰，1M 上下文、128K 最大输出、原生视觉理解、默认开启深度思考\n- **内置模型补充**：新增 OpenAI GPT-6.1 / 6.2 系列预设模型——`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6.2-astra`、`gpt-6.2-sol`，均为 1.05M 上下文、128K 最大输出、文本+图像输入、支持可调推理力度",
+        "en": "### 🚀Added\n\n- **Built-in model addition**: Added Zhipu GLM-5.4 (`glm-5.4`) preset — the first flagship with Loop Transformer architecture, 1M context, 128K max output, native visual understanding, deep thinking enabled by default.\n- **Built-in model addition**: Added OpenAI GPT-6.1 / 6.2 series presets — `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-astra`, `gpt-6.2-sol`, all with 1.05M context, 128K max output, text + image input, and adjustable reasoning effort."
+      }
+    },
+    {
+      "version": "0.4.2",
+      "date": "2026-11-18",
+      "title": {
+        "zh-CN": "内置模型补充（混元 Hy4 / Hy4 Flash）",
+        "en": "New built-in models (Hunyuan Hy4 / Hy4 Flash)"
+      },
+      "content": {
+        "zh-CN": "### 🚀新增\n\n- **内置模型补充**：新增混元 Hy4（`hy4`）与 Hy4 Flash（`hy4-flash`）预设模型——1M 上下文、64K 最大输出、原生多模态输入、默认开启深度思考，适配腾讯云 TokenHub 的 OpenAI 兼容协议",
+        "en": "### 🚀Added\n\n- **Built-in model addition**: Added Hunyuan Hy4 (`hy4`) and Hy4 Flash (`hy4-flash`) presets — 1M context, 64K max output, native multimodal input, deep thinking enabled by default, compatible with Tencent Cloud TokenHub's OpenAI-compatible protocol."
+      }
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-11-01",
+      "title": {
+        "zh-CN": "虚拟路由探活记录",
+        "en": "Virtual route health-check history"
+      },
+      "content": {
+        "zh-CN": "> [!IMPORTANT]\n> 数据库结构变更：新增虚拟路由探活历史表\n\n### 🚀新增\n\n- **探活记录**：虚拟供应商页新增「探活记录」Tab，展示调度器自动探活与手动「测试路由」的每次结果（来源 / 结果 / 状态码 / 耗时 / 错误 / 时间），并按路由聚合探活成功率与最近失败原因；探活记录与路由尝试历史共用保留天数（默认 3 天）",
+        "en": "> [!IMPORTANT]\n> Database schema change: adds virtual route health-check history table.\n\n### 🚀Added\n\n- **Health-check history**: The Virtual Provider page adds a \"Health Check History\" tab showing each scheduler automatic health check and manual \"Test Route\" result (source / result / status code / duration / error / time), aggregating success rate and latest failure reason per route; health-check records share the retention period with route attempt history (default 3 days)."
+      }
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-10-31",
+      "title": {
+        "zh-CN": "虚拟路由故障转移与冷却机制",
+        "en": "Virtual route failover and cooldown mechanism"
+      },
+      "content": {
+        "zh-CN": "> [!IMPORTANT]\n> 数据库结构变更：虚拟路由新增冷却字段与最近尝试时间\n\n### 🚀新增\n\n- **虚拟路由故障判定器**：区分「路由级故障」与「请求级错误」——额度耗尽 / 鉴权失败 / 模型不可用 / 限流 / 5xx / 超时自动切换下一条路由；参数非法、上下文超限、内容安全拒绝原样透传，不再误降级整组路由\n\n- **路由冷却窗口**：按故障类型写入短冷却（60s）或长冷却（30min），冷却期内永久故障路由不参与选路，全部路由冷却时才作最后兜底\n\n- **探活与兜底间隔可配置**：虚拟供应商页新增「探活设置」——降级路由探活间隔（默认 1 小时）与全部失活兜底间隔（默认 30 分钟）；全部路由永久失活时，间隔内请求直接返回 `all_routes_cooling`（含 `Retry-After`），到期后仅尝试最久未尝试的 1 条，避免持续烧钱\n\n- **策略说明弹窗**：虚拟供应商「模型列表」标题旁新增说明入口，集中展示选路顺序、错误码判定与切换、降级与冷却、探活与恢复、手动恢复、全部失活兜底与对外错误格式\n\n### 🐞修复\n\n- **故障转移不生效**：修复上游 4xx/5xx 被当作成功响应返回、虚拟供应商从不切换路由的问题（此前只有网络错误才会触发切换）\n\n- **429 反复重试与费用失控**：虚拟路由不再对 429 做同路由长退避重试（立即切换），单条路由最多 1 次 ≤500ms 重试，单请求总耗时上限 60s\n\n- **额度耗尽路由被“假复活”**：健康探活改为模型级最小请求（OpenAI 兼容 / Anthropic，`max_tokens=1`），首次探活成功即恢复；冷却期内跳过探活，避免额度已耗尽的模型被 Key 级探活反复置为健康\n\n- **删除模型后虚拟路由残留**：删除供应商模型 / 模型配置时联动清理指向它的虚拟路由；保存虚拟模型时校验目标模型存在，失效路由无法再写入\n\n- **失效路由无法移除**：编辑弹窗的「已选」列表会展示模型已删除的失效路由并允许移出；禁用路由不再从列表消失\n\n- **编辑保存覆盖运行态**：保存虚拟模型时按（供应商, 模型）继承既有健康状态、冷却窗口与历史配置，编辑一次不再复活已降级路由\n\n- **跨路由请求体污染**：每次尝试使用原始请求体副本，避免上一条路由的 `extra_body` / 协议桥接改写影响后续路由\n\n- **尝试历史误记成功**：路由尝试记录使用真实状态码，仅 2xx 记为成功\n\n- **全部路由失败时错误不可读**：改为返回聚合错误（`error.code = all_routes_failed`），`message` 逐条列出各路由状态与原因，`details.attempts` 附带结构化尝试链；虚拟供应商页新增「失败请求」Tab，可按 `request_id` 展开查看每次请求依次尝试了哪些路由\n\n- **探活兼容性**：`opencode-free` 改用模型存在性校验；最小对话探活被上游拒绝（无法判定）时回退 `/v1/models`，避免已降级路由永久无法恢复\n\n- **全部冷却时的兜底顺序**：全部路由处于永久故障冷却时，按「最久未尝试优先」尝试，避免反复只打同一条路由\n\n### 🔄变更\n\n- **移除 `load_balance` / `on_all` 策略**：仅保留顺序回退（fallback），新建 / 更新时拒绝写入其它值，历史数据自动归一\n\n- **移除无效的路由参数输入**：路由级重试次数 / 重试间隔 / 超时、虚拟供应商级重试参数与负载均衡权重当前未参与运行时，相关 UI 输入已移除\n\n- **健康状态只读 + 立即恢复**：路由健康状态由网关判定与探活维护，前端改为只读展示，不再随表单保存回写；不健康路由可点击「立即恢复」清空冷却与失败计数并立即重新参与选路（上游仍故障时会在下次请求中再次降级）",
+        "en": "> [!IMPORTANT]\n> Database schema change: virtual routes gain cooldown fields and last-attempt time.\n\n### 🚀Added\n\n- **Virtual route failure classifier**: Distinguishes \"route-level failures\" from \"request-level errors\" — quota exhausted / auth failure / model unavailable / rate limit / 5xx / timeout automatically switches to the next route; invalid parameters, context length exceeded, and content safety refusals pass through unchanged without degrading the whole route group.\n\n- **Route cooldown window**: Writes a short cooldown (60s) or long cooldown (30min) based on failure type; permanently failed routes are excluded from selection during cooldown, and only used as a last resort when all routes are cooling down.\n\n- **Configurable health-check and fallback intervals**: The Virtual Provider page adds \"Health Check Settings\" — degraded route health-check interval (default 1 hour) and all-inactive fallback interval (default 30 minutes); when all routes are permanently inactive, requests within the interval return `all_routes_cooling` (with `Retry-After`), and after expiry only the least recently attempted route is tried to avoid burning money continuously.\n\n- **Strategy explanation dialog**: Adds an info entry next to the \"Model List\" title on the Virtual Provider page, presenting route selection order, error code classification and switching, degradation and cooldown, health check and recovery, manual recovery, all-inactive fallback, and external error format.\n\n### 🐞Fixed\n\n- **Failover not working**: Fixed upstream 4xx/5xx being treated as successful responses, causing virtual providers to never switch routes (previously only network errors triggered switching).\n\n- **Repeated 429 retries and runaway costs**: Virtual routes no longer perform long backoff retries on the same route for 429 (switch immediately); each route gets at most 1 retry ≤500ms, and total per-request duration is capped at 60s.\n\n- **Quota-exhausted routes falsely revived**: Health checks now use model-level minimal requests (OpenAI-compatible / Anthropic, `max_tokens=1`), recovering on the first successful check; health checks are skipped during cooldown to prevent quota-exhausted models from being repeatedly marked healthy by key-level checks.\n\n- **Residual virtual routes after model deletion**: Deleting provider models / model configs now cleans up virtual routes pointing to them; saving virtual models validates that target models exist, preventing invalid routes from being written.\n\n- **Invalid routes could not be removed**: The \"Selected\" list in the edit dialog now shows invalid routes whose models were deleted and allows removing them; disabled routes no longer disappear from the list.\n\n- **Edit/save overwrote runtime state**: Saving a virtual model now inherits existing health state, cooldown window, and historical config by (provider, model), so editing no longer revives degraded routes.\n\n- **Cross-route request body pollution**: Each attempt uses a copy of the original request body, preventing `extra_body` / protocol-bridge rewrites from one route from affecting subsequent routes.\n\n- **Attempt history recorded false successes**: Route attempt records now use the real status code, with only 2xx counted as success.\n\n- **Unreadable error when all routes fail**: Returns an aggregated error (`error.code = all_routes_failed`) whose `message` lists each route's status and reason, with `details.attempts` carrying the structured attempt chain; the Virtual Provider page adds a \"Failed Requests\" tab where each request can be expanded by `request_id` to see which routes were tried in order.\n\n- **Health-check compatibility**: `opencode-free` now uses model existence checks; when a minimal chat health check is rejected by upstream (indeterminate), it falls back to `/v1/models`, preventing degraded routes from never recovering.\n\n- **Fallback order when all routes are cooling down**: When all routes are in permanent-failure cooldown, tries the least recently attempted route first, avoiding repeatedly hitting the same route.\n\n### 🔄Changed\n\n- **Removed `load_balance` / `on_all` strategies**: Only sequential fallback is retained; other values are rejected on create/update, and historical data is normalized automatically.\n\n- **Removed ineffective route parameter inputs**: Route-level retry count / retry interval / timeout, virtual-provider-level retry parameters, and load-balancing weights are not currently used at runtime; related UI inputs have been removed.\n\n- **Health state is read-only + immediate recovery**: Route health is maintained by gateway decisions and health checks; the frontend now displays it read-only and no longer writes it back on form save. Unhealthy routes can be clicked \"Recover Now\" to clear cooldown and failure count and immediately rejoin route selection (if upstream is still failing, it will degrade again on the next request)."
+      }
+    }
+  ]
+}

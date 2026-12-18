@@ -110,6 +110,10 @@ const V016__UPDATE_MIRROR_AND_NAV_SETTINGS: &str =
 const V017__UPDATE_SOURCE_AND_PROXY: &str =
     include_str!("./migrations/V017__update_source_and_proxy.sql");
 
+/// 供应商默认响应超时统一调整为 3600000ms（更新历史 timeout_json.response）
+const V018__PROVIDER_DEFAULT_RESPONSE_TIMEOUT: &str =
+    include_str!("./migrations/V018__provider_default_response_timeout.sql");
+
 /// 内置迁移列表：(版本号, 描述, SQL 内容)
 ///
 /// 增量迁移模式：V001 为基线，V002+ 为增量变更。
@@ -132,6 +136,7 @@ const BUILTIN_MIGRATIONS: &[(u32, &str, &str)] = &[
     (15, "virtual_route_probe_logs", V015__VIRTUAL_ROUTE_PROBE_LOGS),
     (16, "update_mirror_and_nav_settings", V016__UPDATE_MIRROR_AND_NAV_SETTINGS),
     (17, "update_source_and_proxy", V017__UPDATE_SOURCE_AND_PROXY),
+    (18, "provider_default_response_timeout", V018__PROVIDER_DEFAULT_RESPONSE_TIMEOUT),
 ];
 
 /// 执行所有未应用的迁移

@@ -118,6 +118,8 @@ types.rs     → DTO / 领域类型
 | `docs/proposals/balance-script-templates.md` | 额度监控脚本模板（Rhai）CRUD、运行时、编辑体验 |
 | `docs/proposals/` | 待实现/演进提案 |
 | `docs/fix-bug.md` | 已知问题与修复记录 |
+| `docs/CHANGELOG_0.0.1-0.0.16.md` | 归档变更日志（0.0.1 → 0.0.16，只读） |
+| `docs/CHANGELOG_0.0.16-0.4.6.md` | 归档变更日志（0.0.16 → 0.4.6，只读） |
 | `docs/mimo-free-reference.md` | 小米 MiMo 免费通道（`mimo-auto`）参考项目协议调研：bootstrap/JWT、特殊请求头、guard prompt、限流 |
 | `docs/kiro-reference.md` | Kiro IDE 通道参考项目协议调研：Google/GitHub 社交 OAuth2.0 授权（PKCE + `kiro://` deep link）与 token 刷新、`generateAssistantResponse` 模型调用与 EventStream、`ListAvailableModels` 模型列表、`getUsageLimits` 余额 |
 | `docs/opencode-cline-free-reference.md` | OpenCode Zen Free 与 Cline Free 反代细节：上游校验规则、OpenCode ID 生成算法、请求头/请求体合规化、Cloudflare Worker 反代实现指导 |
@@ -129,7 +131,8 @@ types.rs     → DTO / 领域类型
 
 ```
 i-code/
-├── docs/                      # 设计与提案
+├── version_history.json       # 版本历史（唯一变更来源，中英文）
+├── docs/                      # 设计与提案（含归档 CHANGELOG）
 ├── src/                       # 前端 React
 │   ├── core/                  # types / errors / events / utils / constants
 │   ├── hooks/                 # 跨模块 hooks（use-command 等）
@@ -339,13 +342,13 @@ Rust 侧在 `src-tauri/` 下用 `cargo check` / `cargo test`（按需）。
    - shadcn 组件：`skills/shadcn-ui-shadcn`
    - Vite 配置：`skills/antfu-skills-vite`（若涉及构建）
 8. **详细设计不重复造**：架构/表结构/拦截器链以 `docs/development.md`、`docs/database.md` 为准。
-9. **Changelog 写入规范**（`CHANGELOG.md`）：
-   - **不写 i18n 变更**：翻译文件（`zh-CN` / `en` / `ja` / `zh-TW` 等）的改动不写入变更文档。
-   - **不写敏感信息**：禁止将 API Key / Token / Secret 明文、内部路径、SQL 详情等敏感信息写入变更文档；涉及敏感信息时以笼统描述代替。
-   - **格式**：使用下述固定结构，按版本追加在 `[release-version-tempalte]` 之后：
+9. **版本历史写入规范**（仓库根目录 `version_history.json`）：
+   - **唯一变更来源**：`CHANGELOG.md` 与 `CHANGELOG_0.0.1.md` 已归档至 `docs/`（`CHANGELOG_0.0.16-0.4.6.md` / `CHANGELOG_0.0.1-0.0.16.md`），后续不再维护；所有新版本内容只写入 `version_history.json`。
+   - **数据结构**：顶层 `schemaVersion` + `versions` 数组，新版本追加到数组最前；每条包含 `version`、`date`（`YYYY-MM-DD`）、`title` 与 `content`（均按语言代码 `zh-CN` / `en` 提供 Markdown 文本）。
+   - **不写 i18n 变更**：翻译文件（`zh-CN` / `en` / `ja` / `zh-TW` 等）的改动不写入版本历史。
+   - **不写敏感信息**：禁止将 API Key / Token / Secret 明文、内部路径、SQL 详情等敏感信息写入版本历史；涉及敏感信息时以笼统描述代替。
+   - **正文格式**：`content` 使用下述固定 Markdown 结构：
      ```markdown
-     ## [release-version]
-
      > [!IMPORTANT]
      > 一般提示应保持简短。
 
@@ -358,6 +361,7 @@ Rust 侧在 `src-tauri/` 下用 `cargo check` / `cargo test`（按需）。
    - `> [!IMPORTANT]` 提示仅在**数据库结构发生变更**时才需要添加，其余情况省略。
    - `> [!WARNING]` 提示仅在**可能包含未完善功能**时才需要添加，其余情况省略。
    - `> [!NOTE]` 一般提示，无特殊要求，可省略。
+   - **消费方**：更新弹窗与「更新历史」从 `version_history.json` 读取并按当前语言展示；GitHub Release body 与 `latest.json` 的 `notes` 由 `.github/scripts/generate-latest-json.mjs` / `update-latest-json-notes.mjs` 从 `version_history.json` 提取。更新检查（`latest.json`）机制不变。
 
 ---
 

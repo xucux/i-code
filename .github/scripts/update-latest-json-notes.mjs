@@ -15,7 +15,7 @@
  *     --tag=v0.1.7 \
  *     --notes="修复了若干 bug"
  *
- *   # 未传 --notes 时，从 CHANGELOG.md 自动提取该版本对应章节作为 notes（与 release body 同源）
+ *   # 未传 --notes 时，从 version_history.json 自动提取该版本对应内容作为 notes（与 release body 同源）
  *   node .github/scripts/update-latest-json-notes.mjs \
  *     --repo=user/repo \
  *     --tag=v0.1.7
@@ -23,8 +23,8 @@
  * 参数：
  *   --tag        完整 Git tag（含 v 前缀），用于定位最新版本号
  *   --repo       GitHub 仓库，格式 owner/repo（仅用于日志，不参与改字段）
- *   --notes      手动指定的 notes 内容；若省略，则从 CHANGELOG.md 提取
- *   --changelog  CHANGELOG.md 路径，默认 ./CHANGELOG.md
+ *   --notes      手动指定的 notes 内容；若省略，则从 version_history.json 提取
+ *   --history    version_history.json 路径，默认 ./version_history.json
  *   --output     latest.json 路径，默认 ./latest.json
  *
  * 注意：本脚本只改 notes 字段，绝不重写 version / pub_date / platforms，
@@ -33,6 +33,7 @@
 
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
+import { extractVersionNotes, resolveHistoryPath } from './version-history.mjs';
 
 /**
  * 从版本号中自动判断是否为 beta，并提取正式版本号（与 generate-latest-json.mjs 保持一致）
@@ -50,42 +51,15 @@ function parseVersion(version) {
 }
 
 /**
- * 从 CHANGELOG.md 提取指定版本的 notes 内容（与 generate-latest-json.mjs 同源）
+ * 从 version_history.json 提取指定版本的 notes 内容（与 generate-latest-json.mjs 同源）
  *
- * @param {string} changelogPath CHANGELOG.md 路径
- * @param {string} version       正式版本号（不含 -beta 后缀）
- * @param {boolean} isBeta       是否为预览版
+ * @param {string} historyPath version_history.json 路径
+ * @param {string} version     正式版本号（不含 -beta 后缀）
+ * @param {boolean} isBeta     是否为预览版
  * @returns {string} 提取的 notes 文本
  */
-function extractNotes(changelogPath, version, isBeta) {
-  const content = readFileSync(changelogPath, 'utf-8');
-  const lines = content.split('\n');
-  let found = false;
-  const notes = [];
-  if (isBeta) {
-    notes.push('> 🚨该版本为预览版（Beta），可能包含未完善的功能🚧。');
-    notes.push('');
-  }
-
-  for (const line of lines) {
-    // 遇到下一个 ## 标题时停止（已找到目标节后）
-    if (found && line.startsWith('## ')) break;
-
-    // 匹配目标版本行：## [version] ...
-    if (!found && line.startsWith('## ') && line.includes(`[${version}]`)) {
-      found = true;
-    }
-
-    if (found) {
-      notes.push(line);
-    }
-  }
-
-  const result = notes.join('\n').trim();
-  if (!result) {
-    console.error(`[extractNotes] ⚠ No section found for version "${version}" in CHANGELOG.md`);
-  }
-  return result;
+function extractNotes(historyPath, version, isBeta) {
+  return extractVersionNotes(historyPath, version, isBeta);
 }
 
 function parseArgs() {
@@ -121,18 +95,18 @@ function main() {
   // 读取 --notes 内容（多行文本经 workflow 传参）
   const manualNotes = args.notes || '';
 
-  // 2. 计算新的 notes：显式传入优先，否则从 CHANGELOG.md 提取
+  // 2. 计算新的 notes：显式传入优先，否则从 version_history.json 提取
   let newNotes;
   if (manualNotes) {
     newNotes = manualNotes.trim();
     console.warn(`[main] using manually provided notes (${newNotes.length} chars)`);
   } else {
-    const changelogPath = resolve(process.cwd(), args.changelog || 'CHANGELOG.md');
+    const historyPath = resolveHistoryPath(args.history);
     const { isBeta, baseVersion } = parseVersion(existing.version);
-    console.warn(`[main] extracting notes from ${changelogPath} for version "${baseVersion}" (isBeta=${isBeta})`);
-    newNotes = extractNotes(changelogPath, baseVersion, isBeta);
+    console.warn(`[main] extracting notes from ${historyPath} for version "${baseVersion}" (isBeta=${isBeta})`);
+    newNotes = extractNotes(historyPath, baseVersion, isBeta);
     if (!newNotes) {
-      console.error('[main] ✗ no notes provided via --notes and CHANGELOG.md had no matching section.');
+      console.error('[main] ✗ no notes provided via --notes and version_history.json had no matching entry.');
       process.exit(1);
     }
   }

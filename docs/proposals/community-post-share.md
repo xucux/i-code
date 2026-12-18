@@ -407,7 +407,7 @@ i-code-community-worker/
 - **代码全部完成**：Worker（`0011_add_share_links.sql` + `shares.ts` + `index.ts` 路由 / 级联 / 常量 + `rate-limit.ts` 规则 + `markdown-it` / `markdown-it-task-lists` 依赖）、Rust（`community_create_share_link` / `community_list_post_share_links` / `community_admin_get_share_links` / `community_admin_revoke_share_link` 四命令已注册）、前端（分享弹窗 / 详情页按钮 / 管理员分享 Tab / i18n zh-CN·en 双写）。
 - **档位收费（S5）已落地**：Worker `shareCostPoints(maxViews)` 与前端 `SHARE_TIERS` 双写一致。
 - **本地验证**：三端类型检查全部通过；markdown-it 渲染关键路径（表格 / 任务列表 / Alert 围栏 / 代码块 / XSS 转义 / 链接协议过滤）经本地 smoke 脚本验证。
-- **变更日志**：功能已写入 `CHANGELOG.md` 0.2.12。
+- **变更日志**：功能已写入版本历史 0.2.12（归档于 `docs/CHANGELOG_0.0.16-0.4.6.md`）。
 - **待执行（线上）**：
   1. Worker：`npm run db:migrate:remote`（应用 `0011_add_share_links.sql`）→ `npm run deploy`；
   2. 桌面端：`pnpm run tauri:dev` 按 §10 待部署条目完成联调验证。

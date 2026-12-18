@@ -4,7 +4,7 @@
  * 整合三类与更新相关的能力：
  * 1. 更新源配置（GitHub 源 / 镜像源，GitHub 源支持独立加速代理）；
  * 2. 手动检查更新（复用 `UpdateCheckDialog` 展示结果与下载进度）；
- * 3. 更新历史（拉取仓库 CHANGELOG.md 并内联渲染，支持刷新与在 GitHub 查看）。
+ * 3. 更新历史（拉取仓库 version_history.json 并按当前语言内联渲染，支持刷新与在 GitHub 查看）。
  *
  * 更新请求链路独立于全局代理：
  * - 镜像源强制直连，不受任何代理影响；
@@ -37,30 +37,18 @@ import {
 import type { UpdateSource } from '@/modules/settings/types'
 import { MarkdownContent } from '@/components/ui/markdown-content'
 import { UpdateCheckDialog, type CheckUpdateResult } from '@/modules/settings/ui/update-check'
+import {
+  pickHistoryContent,
+  pickHistoryTitle,
+  resolveHistoryLanguage,
+  useVersionHistory,
+} from '@/hooks/use-version-history'
 
-const CHANGELOG_PAGE_URL = 'https://github.com/xucux/i-code/blob/main/CHANGELOG.md'
-
-/** 更新历史加载状态 */
-type ChangelogState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'done'; content: string }
-  | { status: 'error'; message: string }
-
-/**
- * 清理 CHANGELOG 原始 Markdown：
- * - 移除开头 YAML frontmatter（editRules 配置块）
- * - 移除首个版本模板章节（`## [release-version-tempalte]` 及其空列表）
- */
-function cleanChangelog(md: string): string {
-  let text = md
-  text = text.replace(/^---[\s\S]*?---\s*\n/, '')
-  text = text.replace(/## \[release-version-tempalte\][\s\S]*?(?=## \[|$)/, '')
-  return text.trim()
-}
+const HISTORY_PAGE_URL = 'https://github.com/xucux/i-code/blob/main/version_history.json'
 
 export function UpdateTab() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const historyLanguage = resolveHistoryLanguage(i18n.language ?? 'zh-CN')
 
   // ===== 更新源配置 =====
   const [source, setSource] = useState<UpdateSource>('mirror')
@@ -164,21 +152,10 @@ export function UpdateTab() {
   }, [t])
 
   // ===== 更新历史 =====
-  const [changelog, setChangelog] = useState<ChangelogState>({ status: 'idle' })
-
-  const loadChangelog = useCallback((force = false) => {
-    setChangelog((prev) => (force || prev.status !== 'done' ? { status: 'loading' } : prev))
-    invoke<string>('settings_fetch_changelog')
-      .then((content) => setChangelog({ status: 'done', content: cleanChangelog(content) }))
-      .catch((err) => setChangelog({ status: 'error', message: toIcodeError(err).message }))
-  }, [])
-
-  useEffect(() => {
-    loadChangelog()
-  }, [loadChangelog])
+  const { state: history, refresh: refreshHistory } = useVersionHistory()
 
   const openOnGithub = () => {
-    void invoke('open_url', { url: CHANGELOG_PAGE_URL })
+    void invoke('open_url', { url: HISTORY_PAGE_URL })
   }
 
   return (
@@ -358,14 +335,14 @@ export function UpdateTab() {
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs"
-                onClick={() => loadChangelog(true)}
-                disabled={changelog.status === 'loading'}
+                onClick={() => refreshHistory()}
+                disabled={history.status === 'loading'}
                 title={t('settings.about.changelogRefresh')}
               >
                 <i
                   className={cn(
                     'fa-solid fa-rotate text-xs',
-                    changelog.status === 'loading' && 'animate-spin'
+                    history.status === 'loading' && 'animate-spin'
                   )}
                 />
               </Button>
@@ -382,21 +359,42 @@ export function UpdateTab() {
           </div>
         </CardHeader>
         <CardContent>
-          {changelog.status === 'loading' && (
+          {(history.status === 'idle' || history.status === 'loading') && (
             <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
               <i className="fa-solid fa-spinner fa-spin text-[10px]" />
               {t('settings.about.changelogLoading')}
             </div>
           )}
-          {changelog.status === 'error' && (
+          {history.status === 'error' && (
             <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
               <i className="fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-[10px]" />
-              <span>{changelog.message}</span>
+              <span>{history.message}</span>
             </div>
           )}
-          {changelog.status === 'done' && (
-            <div className="max-h-[420px] overflow-y-auto rounded-md border p-3 custom-scrollbar">
-              <MarkdownContent content={changelog.content} />
+          {history.status === 'done' && (
+            <div className="max-h-[420px] space-y-4 overflow-y-auto rounded-md border p-3 custom-scrollbar">
+              {history.data.versions.map((entry) => (
+                <section key={entry.version} className="space-y-2 border-b pb-4 last:border-b-0 last:pb-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-semibold tabular-nums">
+                          v{entry.version}
+                        </span>
+                        <span className="text-muted-foreground text-[11px] tabular-nums">
+                          {entry.date}
+                        </span>
+                      </div>
+                      {pickHistoryTitle(entry, historyLanguage) && (
+                        <p className="text-muted-foreground text-xs">
+                          {pickHistoryTitle(entry, historyLanguage)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <MarkdownContent content={pickHistoryContent(entry, historyLanguage)} />
+                </section>
+              ))}
             </div>
           )}
         </CardContent>

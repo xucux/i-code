@@ -144,6 +144,31 @@ export interface AppSettingsDto {
   export type UpdateSource = 'github' | 'mirror'
 
   /**
+   * 单个版本的历史记录
+   *
+   * 与仓库根目录 `version_history.json` 中的条目对齐。
+   * `title` / `content` 按语言代码存放（如 `zh-CN` / `en`）。
+   */
+  export interface VersionHistoryEntry {
+    /** 版本号（不含 v 前缀） */
+    version: string
+    /** 发布日期（YYYY-MM-DD） */
+    date: string
+    /** 多语言标题 */
+    title: Record<string, string>
+    /** 多语言 Markdown 正文 */
+    content: Record<string, string>
+  }
+
+  /** 版本历史文件（`version_history.json`） */
+  export interface VersionHistoryFile {
+    /** 结构版本号 */
+    schemaVersion: number
+    /** 版本条目列表（按版本号从新到旧） */
+    versions: VersionHistoryEntry[]
+  }
+
+  /**
    * 更新镜像源可选预设
    *
    * `custom` 表示使用用户自定义地址（保存在 `updateMirrorUrl` 中）。

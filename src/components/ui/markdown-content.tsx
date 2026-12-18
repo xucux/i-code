@@ -86,7 +86,7 @@ export function preprocessMarkdownAlerts(markdown: string, t: (key: string) => s
  *
  * - 图片自动等比缩放（默认 max-w-full，不溢出容器），点击图片放大查看（全屏遮罩）
  * - `compactImages` 置位时图片宽度缩为容器 1/3（用于评论区紧凑布局）
- * - 供更新检查弹窗（Release Notes）、「查看历史更新」弹窗（CHANGELOG）
+ * - 供更新检查弹窗（Release Notes）、「查看历史更新」弹窗（version_history.json）
  *   与社区帖子正文等场景复用。
  */
 export function MarkdownContent({ content, compactImages = false }: { content: string; compactImages?: boolean }) {

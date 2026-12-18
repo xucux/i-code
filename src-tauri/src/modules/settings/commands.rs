@@ -14,7 +14,7 @@ use crate::error::{IcodeError, IcodeResult};
 use crate::modules::shared;
 
 use super::service::SettingsServiceHandle;
-use super::types::{AppSettingsDto, UpdateSettingsInput};
+use super::types::{AppSettingsDto, UpdateSettingsInput, VersionHistoryFile};
 
 /// 读取应用设置
 ///
@@ -117,51 +117,50 @@ pub async fn settings_config_dir(app_handle: AppHandle) -> IcodeResult<String> {
     Ok(config_dir)
 }
 
-/// 获取 GitHub 仓库 CHANGELOG.md 原始内容（「关于」页面的历史更新展示）
+/// 获取 GitHub 仓库 version_history.json 内容（更新历史 / 更新弹窗展示）
 ///
 /// 请求遵循全局代理配置（直连 / 系统代理 / HTTP / SOCKS），
 /// 限制超时 15s 与响应体积 512KB，避免阻塞 UI 与内存占用。
-/// 返回原始 Markdown 文本，由前端 marked 渲染。
+/// 返回结构化版本历史，由前端按当前语言渲染 Markdown。
 #[tauri::command]
-pub async fn settings_fetch_changelog() -> IcodeResult<String> {
-    const CHANGELOG_URL: &str =
-        "https://raw.githubusercontent.com/xucux/i-code/main/CHANGELOG.md";
+pub async fn settings_fetch_version_history() -> IcodeResult<VersionHistoryFile> {
+    const HISTORY_URL: &str =
+        "https://raw.githubusercontent.com/xucux/i-code/main/version_history.json";
     const MAX_BYTES: usize = 512 * 1024;
 
     let client = shared::apply_global_proxy(reqwest::Client::builder().timeout(Duration::from_secs(15)))
         .build()
         .map_err(|e| IcodeError::internal(format!("创建 HTTP 客户端失败: {e}")))?;
 
-    let resp = client.get(CHANGELOG_URL).send().await.map_err(|e| {
+    let resp = client.get(HISTORY_URL).send().await.map_err(|e| {
         if e.is_timeout() {
-            IcodeError::gateway(format!("获取更新日志超时: {e}"))
+            IcodeError::gateway(format!("获取版本历史超时: {e}"))
         } else if e.is_connect() {
             IcodeError::gateway(format!("无法连接 GitHub: {e}"))
         } else {
-            IcodeError::gateway(format!("获取更新日志失败: {e}"))
+            IcodeError::gateway(format!("获取版本历史失败: {e}"))
         }
     })?;
 
     if !resp.status().is_success() {
         return Err(IcodeError::gateway(format!(
-            "获取更新日志失败: HTTP {}",
+            "获取版本历史失败: HTTP {}",
             resp.status().as_u16()
         )));
     }
 
     let bytes = resp.bytes().await.map_err(|e| {
-        IcodeError::gateway(format!("读取更新日志响应失败: {e}"))
+        IcodeError::gateway(format!("读取版本历史响应失败: {e}"))
     })?;
     if bytes.len() > MAX_BYTES {
         return Err(IcodeError::validation(format!(
-            "更新日志过大（{} > {} 字节）",
+            "版本历史过大（{} > {} 字节）",
             bytes.len(),
             MAX_BYTES
         )));
     }
-    let text = String::from_utf8(bytes.to_vec())
-        .map_err(|_| IcodeError::validation("更新日志不是合法 UTF-8 文本"))?;
-    Ok(text)
+    serde_json::from_slice(&bytes)
+        .map_err(|e| IcodeError::validation(format!("解析版本历史失败: {e}")))
 }
 
 /// 通过系统文件浏览器打开目录（如设置页「配置目录」）

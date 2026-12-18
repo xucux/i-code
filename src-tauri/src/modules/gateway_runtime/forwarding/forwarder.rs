@@ -281,15 +281,19 @@ impl Forwarder for DirectForwarder {
     }
 }
 
-/// 单次尝试「等待上游响应头」的默认超时（毫秒）
+/// 虚拟路由单次尝试「等待上游响应头」的默认超时（毫秒）
 ///
-/// - 虚拟路由：`route.timeout_ms` 未配置时使用；
-/// - 直连流式请求：供应商未配置 `timeout_json` 时使用。
+/// 虚拟路由未配置 `route.timeout_ms` 时使用，保证卡死路由能快速失败并切换。
+const DEFAULT_VIRTUAL_ATTEMPT_TIMEOUT_MS: u64 = 60_000;
+
+/// 直连流式请求「等待上游响应头」的默认响应超时（毫秒）
 ///
+/// 与供应商默认响应超时保持一致（3600000ms = 1 小时），
+/// 供应商未配置 `timeout_json` 时使用。
 /// 仅约束「发出请求 → 收到响应头」阶段，流式响应正文不受影响；
 /// 直连非流式请求不套用默认值（响应头即完整响应，避免截断长时间生成，
 /// 需要限制时请配置供应商 `timeout_json.response`）。
-const DEFAULT_ATTEMPT_TIMEOUT_MS: u64 = 60_000;
+const DEFAULT_DIRECT_RESPONSE_TIMEOUT_MS: u64 = 3_600_000;
 
 /// 解析单次尝试等待上游响应头的超时
 ///
@@ -297,7 +301,7 @@ const DEFAULT_ATTEMPT_TIMEOUT_MS: u64 = 60_000;
 /// 1. 虚拟路由级 `route.timeout_ms`（`<= 0` 表示显式关闭超时）；
 /// 2. 虚拟路由未配置 → 默认 60s，保证卡死路由能快速失败并切换；
 /// 3. 直连：供应商 `timeout_json.response`；
-/// 4. 直连流式仍未配置 → 默认 60s（响应头理应很快返回）；
+/// 4. 直连流式仍未配置 → 默认 3600000ms（1 小时）；
 /// 5. 直连非流式且未配置 → 不额外限制。
 fn attempt_header_timeout(ctx: &ForwardContext) -> Option<Duration> {
     match ctx.route_timeout_ms {
@@ -307,7 +311,7 @@ fn attempt_header_timeout(ctx: &ForwardContext) -> Option<Duration> {
     }
 
     if ctx.kind.is_virtual() {
-        return Some(Duration::from_millis(DEFAULT_ATTEMPT_TIMEOUT_MS));
+        return Some(Duration::from_millis(DEFAULT_VIRTUAL_ATTEMPT_TIMEOUT_MS));
     }
 
     if let Some(ms) = provider_response_timeout_ms(&ctx.upstream.provider) {
@@ -315,7 +319,7 @@ fn attempt_header_timeout(ctx: &ForwardContext) -> Option<Duration> {
     }
 
     if ctx.upstream.is_stream {
-        return Some(Duration::from_millis(DEFAULT_ATTEMPT_TIMEOUT_MS));
+        return Some(Duration::from_millis(DEFAULT_DIRECT_RESPONSE_TIMEOUT_MS));
     }
 
     None
