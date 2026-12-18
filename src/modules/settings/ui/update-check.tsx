@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -674,6 +674,34 @@ export function UpdateCheckIndicator() {
   const [result, setResult] = useState<CheckUpdateResult | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [skippedVersion, setSkippedVersion] = useState(() => getSkippedUpdateVersion())
+  // 手动检查更新进行中标记，避免托盘连点触发并发请求
+  const trayCheckingRef = useRef(false)
+
+  // 监听托盘「检查更新」：主动拉取一次并弹窗展示结果（无论是否有更新）
+  useEffect(() => {
+    let unlisten: UnlistenFn | undefined
+    listen(BACKEND_EVENTS.TRAY_CHECK_UPDATE, async () => {
+      if (trayCheckingRef.current) return
+      trayCheckingRef.current = true
+      try {
+        const res = await invoke<CheckUpdateResult>('check_update')
+        setResult(res)
+        setSkippedVersion(getSkippedUpdateVersion())
+        setDialogOpen(true)
+      } catch (err) {
+        toast.error(i18n.t('settings.about.checkUpdateFailed'), {
+          description: err instanceof Error ? err.message : String(err),
+        })
+      } finally {
+        trayCheckingRef.current = false
+      }
+    }).then((fn) => {
+      unlisten = fn
+    })
+    return () => {
+      if (unlisten) unlisten()
+    }
+  }, [])
 
   useEffect(() => {
     let unlisten: UnlistenFn | undefined
@@ -705,19 +733,21 @@ export function UpdateCheckIndicator() {
     (skippedVersion !== '' && skippedVersion === stripV(result?.latest_version ?? '')) ||
     isUpdateVersionSkipped(result?.latest_version)
   const showIcon = (result?.has_update ?? false) && !(result?.is_beta ?? false) && !skipped
-  if (!showIcon) return null
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setDialogOpen(true)}
-        className="flex items-center justify-center rounded p-0.5 text-primary transition-colors hover:text-primary/80"
-        title={t('settings.about.updateAvailable')}
-        aria-label={t('settings.about.updateAvailable')}
-      >
-        <i className="fa-regular fa-circle-up text-xs" />
-      </button>
+      {/* 无可用更新时隐藏图标，但弹窗仍需保留：托盘「检查更新」在无更新时也会弹窗展示结果 */}
+      {showIcon && (
+        <button
+          type="button"
+          onClick={() => setDialogOpen(true)}
+          className="flex items-center justify-center rounded p-0.5 text-primary transition-colors hover:text-primary/80"
+          title={t('settings.about.updateAvailable')}
+          aria-label={t('settings.about.updateAvailable')}
+        >
+          <i className="fa-regular fa-circle-up text-xs" />
+        </button>
+      )}
       <UpdateCheckDialog
         open={dialogOpen}
         onOpenChange={(next) => {

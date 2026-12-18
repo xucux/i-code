@@ -482,6 +482,50 @@ function SettingsPage() {
                   </CardContent>
                 </Card>
 
+                {/* 标题栏信息配置：5 个开关尽量排成一行，窗口变窄时自动换行 */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">
+                      <i className={cn('fa-solid fa-window-maximize mr-2 text-muted-foreground')} />
+                      {t('settings.titlebarInfo.title')}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <p className="text-muted-foreground text-xs">
+                      {t('settings.titlebarInfo.description')}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {([
+                        { key: 'showTokens' as const, labelKey: 'settings.titlebarInfo.tokens', icon: 'fa-coins' },
+                        { key: 'showRpm' as const, labelKey: 'settings.titlebarInfo.rpm', icon: 'fa-bolt' },
+                        { key: 'showLatency' as const, labelKey: 'settings.titlebarInfo.latency', icon: 'fa-clock' },
+                        { key: 'showMemory' as const, labelKey: 'settings.titlebarInfo.memory', icon: 'fa-memory' },
+                        { key: 'showGatewayStatus' as const, labelKey: 'settings.titlebarInfo.gatewayStatus', icon: 'fa-server' },
+                      ]).map(({ key, labelKey, icon }) => (
+                        <div
+                          key={key}
+                          className="flex min-w-[6.5rem] flex-1 items-center justify-between gap-2 rounded-md border p-2"
+                        >
+                          <Label
+                            className={cn(
+                              'flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs',
+                              !titlebarInfo[key] && 'opacity-50'
+                            )}
+                          >
+                            <i className={cn('fa-solid shrink-0', icon, 'size-3.5')} />
+                            {t(labelKey)}
+                          </Label>
+                          <Switch
+                            className="shrink-0"
+                            checked={titlebarInfo[key]}
+                            onCheckedChange={() => void toggleTitlebarInfo(key)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
                 {/* 左侧导航显示 */}
                 <Card>
                   <CardHeader className="pb-3">
@@ -657,41 +701,6 @@ function SettingsPage() {
                     await patchSettings({ configKey })
                   }}
                 />
-
-                {/* 标题栏信息配置 */}
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">
-                      <i className={cn('fa-solid fa-window-maximize mr-2 text-muted-foreground')} />
-                      {t('settings.titlebarInfo.title')}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <p className="text-muted-foreground text-xs">
-                      {t('settings.titlebarInfo.description')}
-                    </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      {([
-                        { key: 'showTokens' as const, labelKey: 'settings.titlebarInfo.tokens', icon: 'fa-coins' },
-                        { key: 'showRpm' as const, labelKey: 'settings.titlebarInfo.rpm', icon: 'fa-bolt' },
-                        { key: 'showLatency' as const, labelKey: 'settings.titlebarInfo.latency', icon: 'fa-clock' },
-                        { key: 'showMemory' as const, labelKey: 'settings.titlebarInfo.memory', icon: 'fa-memory' },
-                        { key: 'showGatewayStatus' as const, labelKey: 'settings.titlebarInfo.gatewayStatus', icon: 'fa-server' },
-                      ]).map(({ key, labelKey, icon }) => (
-                        <div key={key} className="flex items-center justify-between rounded-md border p-2">
-                          <Label className={cn('flex items-center gap-2 text-xs', !titlebarInfo[key] && 'opacity-50')}>
-                            <i className={cn('fa-solid', icon, 'size-3.5')} />
-                            {t(labelKey)}
-                          </Label>
-                          <Switch
-                            checked={titlebarInfo[key]}
-                            onCheckedChange={() => void toggleTitlebarInfo(key)}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
 
                 {/* 开机自启 */}
                 <Card>

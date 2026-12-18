@@ -1409,6 +1409,9 @@ fn main() {
             // 打开官网：跳转到项目 GitHub 仓库
             let open_website_i = MenuItem::with_id(app, "open-website", "打开官网", true, None::<&str>)?;
 
+            // 检查更新：显示主窗口并通知前端执行一次手动更新检查（弹窗展示结果）
+            let check_update_i = MenuItem::with_id(app, "check-update", "检查更新", true, None::<&str>)?;
+
             let separator2 = PredefinedMenuItem::separator(app)?;
 
             let menu = Menu::with_items(
@@ -1416,6 +1419,7 @@ fn main() {
                 &[
                     &show_i,
                     &open_website_i,
+                    &check_update_i,
                     &model_stats_i,
                     &balance_submenu,
                     &proxy_submenu,
@@ -1456,6 +1460,15 @@ fn main() {
                             ) {
                                 tracing::error!("打开官网失败：{}", e);
                             }
+                        }
+                        "check-update" => {
+                            // 显示主窗口并通知前端执行一次手动更新检查（前端弹窗展示结果）
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.set_focus();
+                            }
+                            let _ = app.emit("tray:check-update", ());
                         }
                         "auto-start" => {
                             // 切换开机自启开关
