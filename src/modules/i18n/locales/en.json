@@ -703,7 +703,7 @@
       "today": "Today",
       "statsDescription": "Model call statistics for {{time}}, total tokens {{totalTokens}}",
       "allSources": "All sources",
-      "allRoutes": "All routes",
+      "allModels": "All models",
       "allApiKeys": "All API Keys"
     },
     "refresh": "Refresh",

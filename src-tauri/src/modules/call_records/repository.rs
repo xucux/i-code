@@ -360,6 +360,47 @@ pub fn aggregate_call_stats(input: &ModelCallStatsInput) -> IcodeResult<Vec<Mode
     Ok(result)
 }
 
+/// 查询统计时间范围内出现过的模型 ID 列表（去重，按字母排序）
+///
+/// 供「模型统计」页面的模型 ID 下拉筛选使用。
+/// 仅按时间范围（与 `aggregate_call_stats` 相同的 24 小时默认值）过滤；
+/// 入参中的 `model_id` / `route_mode` 被忽略——否则选中某个模型后下拉
+/// 只会剩下该模型，无法再切换。
+pub fn list_stats_model_ids(input: &ModelCallStatsInput) -> IcodeResult<Vec<String>> {
+    let conn = get_conn()?;
+
+    // 默认统计最近 24 小时
+    let default_end = Utc::now().to_rfc3339();
+    let default_start = (Utc::now() - Duration::hours(24)).to_rfc3339();
+    let conditions: Vec<String> = vec![
+        "m.requested_at >= ?1".to_string(),
+        "m.requested_at <= ?2".to_string(),
+    ];
+    let params: Vec<Box<dyn rusqlite::ToSql>> = vec![
+        Box::new(input.start_at.clone().unwrap_or(default_start)),
+        Box::new(input.end_at.clone().unwrap_or(default_end)),
+    ];
+
+    let sql = format!(
+        "SELECT DISTINCT m.model_id
+        FROM model_call_logs m
+        JOIN providers p ON p.id = m.provider_id
+        WHERE {}
+        ORDER BY m.model_id",
+        conditions.join(" AND ")
+    );
+
+    let params_ref: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_ref.as_slice(), |row| row.get::<_, String>(0))?;
+
+    let mut result = Vec::new();
+    for row in rows {
+        result.push(row?);
+    }
+    Ok(result)
+}
+
 const CALL_LOG_SELECT_SQL: &str = "SELECT id, provider_id, gateway_model_id, model_id, request_id,
     requested_at, completed_at, duration_ms, status_code, error_message,
     prompt_tokens, completion_tokens, total_tokens, cached_tokens, cache_hit, route_mode,

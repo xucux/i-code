@@ -75,7 +75,7 @@ function truncateApiKey(key: string | undefined | null, maxLen = 12): string {
  * - 「明细」：从 model_call_logs 实时 GROUP BY 聚合
  * - 「聚合」：从 model_call_stats_hourly / _daily 预聚合表查询（高性能）
  *
- * 支持过滤条件：入口、路由模式、时间范围。
+ * 支持过滤条件：入口、模型 ID、API Key、时间范围。
  * 聚合模式额外支持时间粒度选择（小时/天）。
  */
 
@@ -121,7 +121,8 @@ export function ModelList() {
 
   // ===== 通用过滤条件 =====
   const [source, setSource] = useState<CallSource | 'all'>('all')
-  const [routeMode, setRouteMode] = useState<string>('all')
+  const [modelId, setModelId] = useState<string>('all')
+  const [modelIds, setModelIds] = useState<string[]>([])
   const [timeRangeId, setTimeRangeId] = useState<string>('1')
   const [apiKeySecretId, setApiKeySecretId] = useState<string>('all')
   const [authKeys, setAuthKeys] = useState<GatewayAuthKey[]>([])
@@ -221,6 +222,28 @@ export function ModelList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded])
 
+  // 拉取统计时间范围内出现过的模型 ID，用于模型 ID 下拉筛选
+  useEffect(() => {
+    let cancelled = false
+    invokeCommand<string[]>('call_records_stats_model_ids', {
+      input: { startAt, endAt },
+    })
+      .then((ids) => {
+        if (!cancelled) setModelIds(ids)
+      })
+      .catch(() => {
+        // 加载失败时保留空列表，下拉仅展示「全部模型」
+      })
+    return () => { cancelled = true }
+  }, [startAt, endAt])
+
+  // 时间范围变化后，若当前选中的模型不在新列表中，回退到「全部模型」避免过滤无结果
+  useEffect(() => {
+    if (modelId !== 'all' && !modelIds.includes(modelId)) {
+      setModelId('all')
+    }
+  }, [modelIds, modelId])
+
   // 仅供 statsDescription 文案使用，引用稳定性不影响 fetch / timer
   const timeRangeOption = useMemo(
     () => timeRangeOptions.find((o) => o.id === timeRangeId) ?? timeRangeOptions[0],
@@ -232,9 +255,9 @@ export function ModelList() {
     startAt,
     endAt,
     source: source !== 'all' ? source as CallSource : undefined,
-    routeMode: routeMode !== 'all' ? Number(routeMode) : undefined,
+    modelId: modelId !== 'all' ? modelId : undefined,
     apiKeySecretId: apiKeySecretId !== 'all' ? apiKeySecretId : undefined,
-  }), [startAt, endAt, source, routeMode, apiKeySecretId])
+  }), [startAt, endAt, source, modelId, apiKeySecretId])
 
   const {
     rows: detailRows,
@@ -250,9 +273,9 @@ export function ModelList() {
     startAt,
     endAt,
     source: source !== 'all' ? source as CallSource : undefined,
-    routeMode: routeMode !== 'all' ? Number(routeMode) : undefined,
+    modelId: modelId !== 'all' ? modelId : undefined,
     apiKeySecretId: apiKeySecretId !== 'all' ? apiKeySecretId : undefined,
-  }), [granularity, startAt, endAt, source, routeMode, apiKeySecretId])
+  }), [granularity, startAt, endAt, source, modelId, apiKeySecretId])
 
   const {
     rows: aggRows,
@@ -335,15 +358,13 @@ export function ModelList() {
     const sourceText = source !== 'all'
       ? ` · ${source === 'cli' ? 'CLI' : source === 'gateway' ? t('modelStatsTable.sourceGateway') : t('modelStatsTable.sourceInternal')}`
       : ''
-    const routeText = routeMode !== 'all'
-      ? ` · ${routeMode === '1' ? t('modelStatsTable.routeDirect') : t('modelStatsTable.routeFailover')}`
-      : ''
+    const modelText = modelId !== 'all' ? ` · ${modelId}` : ''
     // 聚合模式数据由定时窗口重算维护，天然滞后一个重算周期，文案中注明
     const aggHint = activeTab === 'aggregated'
       ? ` · ${t('modelStats.aggDelayHint')}`
       : ''
-    return `${t('modelManagement.statsDescription', { time: timeText, totalTokens: totalTokensText })}${sourceText}${routeText}${aggHint}`
-  }, [expanded, customRange, timeRangeOption, source, routeMode, t, totalTokensText, activeTab])
+    return `${t('modelManagement.statsDescription', { time: timeText, totalTokens: totalTokensText })}${sourceText}${modelText}${aggHint}`
+  }, [expanded, customRange, timeRangeOption, source, modelId, t, totalTokensText, activeTab])
 
   // ===== 高度计算（§5.5） =====
   // 直接测量表格宿主区域，避免 header 估算与 magic number 偏差
@@ -401,15 +422,26 @@ export function ModelList() {
                 </SelectContent>
               </Select>
 
-              {/* 路由模式过滤 */}
-              <Select value={routeMode} onValueChange={setRouteMode}>
-                <SelectTrigger className="h-7 w-20 text-xs">
-                  <SelectValue placeholder={t('modelStatsTable.route')} />
+              {/* 模型 ID 过滤：统计时间范围内出现过的模型 */}
+              <Select value={modelId} onValueChange={setModelId}>
+                <SelectTrigger
+                  className="h-7 w-40 text-xs"
+                  title={modelId !== 'all' ? modelId : t('modelManagement.allModels')}
+                >
+                  <SelectValue placeholder={t('modelStatsTable.modelId')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" className="text-xs">{t('modelManagement.allRoutes')}</SelectItem>
-                  <SelectItem value="1" className="text-xs">{t('modelStatsTable.routeDirect')}</SelectItem>
-                  <SelectItem value="2" className="text-xs">{t('modelStatsTable.routeFailover')}</SelectItem>
+                  <SelectItem value="all" className="text-xs">{t('modelManagement.allModels')}</SelectItem>
+                  {modelIds.map((id) => (
+                    <SelectItem
+                      key={id}
+                      value={id}
+                      className="text-xs"
+                      title={id}
+                    >
+                      <span className="block truncate max-w-[200px]">{id}</span>
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
 

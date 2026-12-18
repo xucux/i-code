@@ -938,6 +938,7 @@ fn main() {
             modules::call_records::commands::call_records_get,
             modules::call_records::commands::gateway_model_call_stats,
             modules::call_records::commands::call_stats_aggregated,
+            modules::call_records::commands::call_records_stats_model_ids,
             modules::call_records::commands::call_records_clear_stats,
             modules::call_records::commands::call_records_today_tokens,
             modules::call_records::commands::call_records_export_stats_csv,

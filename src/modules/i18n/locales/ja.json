@@ -697,7 +697,7 @@
       "today": "今日",
       "statsDescription": "{{time}} のモデル呼び出しデータを集計、合計 token {{totalTokens}}",
       "allSources": "すべての入口",
-      "allRoutes": "すべてのルート",
+      "allModels": "すべてのモデル",
       "allApiKeys": "すべての API Key"
     },
     "refresh": "更新",

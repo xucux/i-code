@@ -176,6 +176,13 @@ pub fn query_aggregated_stats(input: &AggregatedStatsInput) -> IcodeResult<Vec<A
     repository::query_aggregated_stats(input)
 }
 
+/// 查询统计时间范围内出现过的模型 ID 列表（去重）
+///
+/// 供「模型统计」页面的模型 ID 下拉筛选使用。
+pub fn list_stats_model_ids(input: &ModelCallStatsInput) -> IcodeResult<Vec<String>> {
+    repository::list_stats_model_ids(input)
+}
+
 /// 清空模型调用统计数据
 ///
 /// - `scope` 为 `None` 时清空全部（明细表 + 两张聚合表）

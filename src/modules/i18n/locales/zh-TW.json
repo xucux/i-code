@@ -697,7 +697,7 @@
       "today": "今天",
       "statsDescription": "統計 {{time}} 內的模型呼叫資料，總 token {{totalTokens}}",
       "allSources": "全部入口",
-      "allRoutes": "全部路由",
+      "allModels": "全部模型",
       "allApiKeys": "全部 API Key"
     },
     "refresh": "重新整理",

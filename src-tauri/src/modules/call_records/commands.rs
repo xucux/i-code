@@ -8,6 +8,7 @@
 //! - `call_records_get`：获取单条调用记录详情
 //! - `gateway_model_call_stats`：查询模型调用统计（明细表实时聚合）
 //! - `call_stats_aggregated`：查询聚合统计（预聚合表，高性能）
+//! - `call_records_stats_model_ids`：查询统计时间范围内出现过的模型 ID 列表
 //! - `call_records_clear_stats`：清空模型调用统计数据（全部或指定时间范围）
 //! - `call_records_today_tokens`：获取今日消耗的 total_tokens 总数
 
@@ -72,6 +73,17 @@ pub async fn call_stats_aggregated(
     input: AggregatedStatsInput,
 ) -> Result<Vec<AggregatedStatsRow>, String> {
     super::service::query_aggregated_stats(&input).map_err(|e| e.to_string())
+}
+
+/// 查询统计时间范围内出现过的模型 ID 列表
+///
+/// 供「模型统计」页面的模型 ID 下拉筛选使用，返回去重后的 model_id。
+/// 仅使用 `start_at` / `end_at`，默认最近 24 小时。
+#[tauri::command]
+pub async fn call_records_stats_model_ids(
+    input: Option<ModelCallStatsInput>,
+) -> IcodeResult<Vec<String>> {
+    super::service::list_stats_model_ids(&input.unwrap_or_default())
 }
 
 /// 清空模型调用统计数据
