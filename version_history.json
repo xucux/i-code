@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "versions": [
     {
+      "version": "0.4.7",
+      "date": "2026-12-18",
+      "title": {
+        "zh-CN": "托盘检查更新与模型统计模型筛选",
+        "en": "Tray update check and model ID filter in model statistics"
+      },
+      "content": {
+        "zh-CN": "### 🚀新增\n\n- **托盘菜单「检查更新」**：系统托盘右键菜单新增「检查更新」项，点击后自动显示并聚焦主窗口，立即执行一次手动更新检查，无论是否存在更新都会弹出结果弹窗；检查进行中重复点击会被忽略\n\n### 🔄变更\n\n- **模型统计筛选改为模型 ID**：模型统计页面的筛选下拉由「路由模式」替换为「模型 ID」，仅列出所选统计时间范围内出现过的模型（去重排序）；切换时间范围后若当前所选模型不在范围内，自动回退为「全部模型」；后端新增 `call_records_stats_model_ids` 查询命令\n- **设置页标题栏信息布局调整**：标题栏信息的 5 个开关改为自适应单行布局（窗口变窄时自动换行），并上移至更靠前的位置",
+        "en": "### 🚀Added\n\n- **Tray \"Check for Updates\" menu item**: the system tray context menu adds a \"Check for Updates\" entry; clicking it shows and focuses the main window and immediately runs a manual update check, always opening the result dialog whether or not an update exists; repeated clicks while a check is in progress are ignored.\n\n### 🔄Changed\n\n- **Model statistics filter switched to model ID**: the filter dropdown on the model statistics page is replaced from \"route mode\" to \"model ID\", listing only models that appeared within the selected statistics time range (deduplicated and sorted); when the time range changes and the selected model is no longer in range, it falls back to \"All models\"; the backend adds a `call_records_stats_model_ids` query command.\n- **Settings title bar info layout**: the five title bar info switches now flow into an adaptive single row that wraps when the window narrows, and are moved higher on the page."
+      }
+    },
+    {
       "version": "0.4.6",
       "date": "2026-12-19",
       "title": {
