@@ -3,7 +3,7 @@
   "versions": [
     {
       "version": "0.4.7",
-      "date": "2026-12-18",
+      "date": "2026-12-19",
       "title": {
         "zh-CN": "托盘检查更新与模型统计模型筛选",
         "en": "Tray update check and model ID filter in model statistics"
