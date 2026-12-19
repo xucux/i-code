@@ -109,6 +109,61 @@ const DOWNLOAD_PROGRESS_EVENT: &str = "update-download-progress";
 /// （前端据此区分「用户取消」与真实下载失败）
 const DOWNLOAD_CANCELLED_ERROR: &str = "__UPDATE_DOWNLOAD_CANCELLED__";
 
+/// 更新包存放目录名（位于系统缓存目录 `app_cache_dir` 下的独立子目录）
+const UPDATE_DIR_NAME: &str = "updates_i_code";
+
+/// 更新目录中保留的最近版本数量上限
+const KEEP_UPDATE_VERSIONS: usize = 3;
+
+/// 获取更新包存放目录：`{app_cache_dir}/updates`，不存在时自动创建
+fn update_cache_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("无法获取系统缓存目录: {}", e))?
+        .join(UPDATE_DIR_NAME);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建更新目录失败: {}", e))?;
+    Ok(dir)
+}
+
+/// 清理更新目录，仅保留最近修改的 [`KEEP_UPDATE_VERSIONS`] 个版本安装包
+///
+/// 按文件修改时间倒序排列，保留最新 3 个文件，其余历史更新包删除；
+/// 清理失败仅记录日志，不影响更新流程。
+fn prune_update_dir(dir: &std::path::Path) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            tracing::warn!("[download_update] 读取更新目录失败，跳过清理: {}", e);
+            return;
+        }
+    };
+
+    let mut files: Vec<(std::time::SystemTime, String, std::path::PathBuf)> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            Some((modified, name, entry.path()))
+        })
+        .collect();
+
+    // 最新修改的排在最前（修改时间相同则按文件名倒序保证顺序稳定）
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+    for (_, _, path) in files.into_iter().skip(KEEP_UPDATE_VERSIONS) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => tracing::info!("[download_update] 已清理历史更新包: {:?}", path),
+            Err(e) => tracing::warn!(
+                "[download_update] 清理历史更新包失败 {:?}: {}",
+                path,
+                e
+            ),
+        }
+    }
+}
+
 /// 更新包下载取消标志：
 /// `cancel_update_download` Command 置位，下载循环检测到后中止并清理临时文件
 static DOWNLOAD_CANCELLED: AtomicBool = AtomicBool::new(false);
@@ -313,8 +368,8 @@ pub async fn download_and_install_update(
     DOWNLOAD_CANCELLED.store(false, Ordering::SeqCst);
 
     let candidates = resolve_update_candidates(&app, &url);
-    let temp_dir = std::env::temp_dir();
-    let file_path = temp_dir.join(&file_name);
+    let update_dir = update_cache_dir(&app)?;
+    let file_path = update_dir.join(&file_name);
 
     let mut last_err = String::from("没有可用的更新源");
     let mut downloaded_ok = false;
@@ -420,6 +475,9 @@ pub async fn download_and_install_update(
 
     tracing::info!("[download_update] 下载完成，触发安装: {:?}", file_path);
 
+    // 更新目录仅保留最近 3 个版本，清理更早的历史更新包
+    prune_update_dir(&update_dir);
+
     // 根据平台触发安装
     #[cfg(target_os = "windows")]
     {
@@ -451,6 +509,7 @@ pub async fn download_and_install_update(
     {
         // macOS：.app.tar.gz → 解压后打开 .app
         // 先解压到临时目录
+        let temp_dir = std::env::temp_dir();
         let extract_dir = temp_dir.join("i-code-update");
         let _ = std::fs::remove_dir_all(&extract_dir);
         std::fs::create_dir_all(&extract_dir)
