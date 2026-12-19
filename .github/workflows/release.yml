@@ -318,9 +318,9 @@ jobs:
           echo "Listing bundles in src-tauri/target..."
           find src-tauri/target -maxdepth 4 -type f \( -name "*.msi" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.tar.gz" -o -name "*.sig" \) 2>/dev/null || true
 
-  # 组装 latest.json
-  # 职责：等 build 与 test 都成功后，下载本次 Release 的所有签名资源包，
-  # 生成 Tauri 自动更新所需的 latest.json 并上传到 Release
+  # 组装 latest.json 并发布 Release
+  # 职责：等 build 与 test 都成功后，生成 Tauri 自动更新所需的 latest.json 并上传到 Release，
+  # 最后将草稿状态的 Release 正式发布
   assemble-latest-json:
     name: Assemble latest.json
     runs-on: ubuntu-latest
@@ -382,3 +382,13 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$RELEASE_TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"
+
+      # latest.json 上传完成后，将当前版本的 Release 从草稿改为正式发布
+      # 保持创建时设置的 prerelease 标记（beta 版本仍为预发布）
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release edit "$RELEASE_TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+          echo "Release $RELEASE_TAG published"
