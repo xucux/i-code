@@ -76,9 +76,9 @@ function GatewaysIndexPage() {
   }
 
   return (
-    <div className="h-full  p-6">
-      <Tabs defaultValue="real" className="h-[calc(100%-5rem)]">
-        <div className="mb-4 flex items-center justify-between">
+    <div className="flex h-full min-h-0 flex-col p-6">
+      <Tabs defaultValue="real" className="flex min-h-0 flex-1 flex-col">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <TabsList className="h-8">
             <TabsTrigger value="gateway" className="text-xs">{t('gatewayOverview.tabs.gateway')}</TabsTrigger>
             <TabsTrigger value="gateway-auth" className="text-xs">{t('gatewayOverview.tabs.auth')}</TabsTrigger>
@@ -129,7 +129,7 @@ function GatewaysIndexPage() {
         </div>
 
         {/* 网关总览 */}
-        <TabsContent value="gateway" className="h-screen overflow-auto">
+        <TabsContent value="gateway" className="min-h-0 flex-1 overflow-hidden">
           <ScrollPage variant="borderless" scrollbarVisible="auto" className="h-full">
             <div className="flex flex-col gap-4 p-4 pb-20">
               {/* 三幅全宽图：Token 累计消耗 → 实时请求流量 → Token 消耗 → 请求趋势
@@ -143,12 +143,12 @@ function GatewaysIndexPage() {
         </TabsContent>
 
         {/* 网关认证：API Key 管理 */}
-        <TabsContent value="gateway-auth" className="h-screen overflow-auto">
+        <TabsContent value="gateway-auth" className="min-h-0 flex-1 overflow-auto">
           <GatewayAuthKeyManager />
         </TabsContent>
 
         {/* 网关配置：状态卡片、监听地址、端口、日志级别、回调服务器 */}
-        <TabsContent value="gateway-settings" className="h-screen overflow-auto">
+        <TabsContent value="gateway-settings" className="min-h-0 flex-1 overflow-hidden">
           <ScrollPage variant="borderless" scrollbarVisible="auto" className="h-full">
             <div className="flex flex-col gap-4 p-4 pb-20">
               {/* 状态栏：圆点 + 状态 + IP:端口 + 复制 + 接口文档 */}
@@ -235,22 +235,22 @@ function GatewaysIndexPage() {
         </TabsContent>
 
         {/* 对外模型：ModelList 自身已用 useAvailableHeight + ScrollableTable 做内部滚动，勿再套 ScrollPage */}
-        <TabsContent value="model-stats" className="h-[calc(100%-1rem)]">
+        <TabsContent value="model-stats" className="min-h-0 flex-1 overflow-hidden">
           <ModelList />
         </TabsContent>
 
         {/* 真实供应商 */}
-        <TabsContent value="real" className="h-full">
+        <TabsContent value="real" className="min-h-0 flex-1 overflow-hidden">
           <ProviderList />
         </TabsContent>
 
         {/* 虚拟供应商 */}
-        <TabsContent value="virtual" className="h-full">
+        <TabsContent value="virtual" className="min-h-0 flex-1 overflow-hidden">
           <VirtualProviderList />
         </TabsContent>
 
         {/* 脚本模板 */}
-        <TabsContent value="script-templates" className="h-full">
+        <TabsContent value="script-templates" className="min-h-0 flex-1 overflow-hidden">
           <ScriptTemplateList />
         </TabsContent>
       </Tabs>

@@ -430,8 +430,9 @@ export function ProviderList() {
 
   return (
     <>
-      <Card className="h-[calc(100%-1rem)]">
-        <CardHeader className="pb-2">
+      {/* 卡片随父级 flex 撑满可用高度，避免手工计算高度导致底部留白 */}
+      <Card className="flex h-full min-h-0 flex-col">
+        <CardHeader className="shrink-0 pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">{t('aiGateway.providers')}</CardTitle>
             <div className="flex items-center gap-2">
@@ -492,9 +493,8 @@ export function ProviderList() {
             />
           </div>
         </CardHeader>
-        <CardContent className="p-0 h-[calc(100%-8rem)] overflow-auto custom-scrollbar">
-        
-            <div className="h-30 space-y-2 p-4 pt-0">
+        <CardContent className="min-h-0 flex-1 overflow-auto custom-scrollbar p-0">
+            <div className="space-y-2 p-4 pt-0 pb-4">
               {filteredProviders.length === 0 && !loading && (
                 <p className="text-muted-foreground py-4 text-center text-sm">
                   {searchQuery ? t('aiGateway.providerList.noMatches') : t('empty', { ns: 'common' })}

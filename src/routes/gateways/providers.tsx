@@ -16,9 +16,9 @@ function ProvidersPage() {
   const { t } = useTranslation('aiGateway')
 
   return (
-    <div className="h-full overflow-auto p-6">
-      <Tabs defaultValue="real" className="h-[calc(100%-5rem)]">
-        <div className="mb-4 flex items-center justify-between">
+    <div className="flex h-full min-h-0 flex-col p-6">
+      <Tabs defaultValue="real" className="flex min-h-0 flex-1 flex-col">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <TabsList>
             <TabsTrigger value="real" className="text-xs">{t('providersPage.tabs.real')}</TabsTrigger>
             <TabsTrigger value="virtual" className="text-xs">{t('providersPage.tabs.virtual')}</TabsTrigger>
@@ -45,10 +45,10 @@ function ProvidersPage() {
             </PopoverContent>
           </Popover>
         </div>
-        <TabsContent value="real" className="h-[calc(100%-3rem)]">
+        <TabsContent value="real" className="min-h-0 flex-1 overflow-hidden">
           <ProviderList />
         </TabsContent>
-        <TabsContent value="virtual" className="h-[calc(100%-3rem)]">
+        <TabsContent value="virtual" className="min-h-0 flex-1 overflow-hidden">
           <VirtualProviderList />
         </TabsContent>
       </Tabs>
