@@ -25,6 +25,7 @@
  *   --repo       GitHub 仓库，格式 owner/repo（仅用于日志，不参与改字段）
  *   --notes      手动指定的 notes 内容；若省略，则从 version_history.json 提取
  *   --history    version_history.json 路径，默认 ./version_history.json
+ *   --lang       notes 语言：zh-CN / en / both（both 输出中英双语），默认 both
  *   --output     latest.json 路径，默认 ./latest.json
  *
  * 注意：本脚本只改 notes 字段，绝不重写 version / pub_date / platforms，
@@ -56,10 +57,11 @@ function parseVersion(version) {
  * @param {string} historyPath version_history.json 路径
  * @param {string} version     正式版本号（不含 -beta 后缀）
  * @param {boolean} isBeta     是否为预览版
+ * @param {string} language    语言：zh-CN / en / both
  * @returns {string} 提取的 notes 文本
  */
-function extractNotes(historyPath, version, isBeta) {
-  return extractVersionNotes(historyPath, version, isBeta);
+function extractNotes(historyPath, version, isBeta, language) {
+  return extractVersionNotes(historyPath, version, isBeta, language);
 }
 
 function parseArgs() {
@@ -103,8 +105,9 @@ function main() {
   } else {
     const historyPath = resolveHistoryPath(args.history);
     const { isBeta, baseVersion } = parseVersion(existing.version);
-    console.warn(`[main] extracting notes from ${historyPath} for version "${baseVersion}" (isBeta=${isBeta})`);
-    newNotes = extractNotes(historyPath, baseVersion, isBeta);
+    const language = args.lang || 'both';
+    console.warn(`[main] extracting notes from ${historyPath} for version "${baseVersion}" (isBeta=${isBeta}, language=${language})`);
+    newNotes = extractNotes(historyPath, baseVersion, isBeta, language);
     if (!newNotes) {
       console.error('[main] ✗ no notes provided via --notes and version_history.json had no matching entry.');
       process.exit(1);

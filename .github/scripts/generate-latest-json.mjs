@@ -36,6 +36,7 @@
  *   --assets-dir   包含已下载安装包与 .sig 文件的目录
  *   --history      version_history.json 路径，默认 ./version_history.json
  *   --beta         标记为预览版，notes 会添加「预览版」说明
+ *   --lang         notes 语言：zh-CN / en / both（both 输出中英双语），默认 both
  *   --notes-only   仅输出 notes 内容到 stdout
  *   --output       latest.json 输出路径，默认 ./latest.json
  */
@@ -92,12 +93,13 @@ function parseArgs() {
  * @param {string} historyPath  version_history.json 绝对路径
  * @param {string} version      版本号（不含 v 前缀）
  * @param {boolean} isBeta      是否为预览版
+ * @param {string} language     语言：zh-CN / en / both
  * @returns {string} 提取的 notes 文本
  */
-function extractNotes(historyPath, version, isBeta) {
+function extractNotes(historyPath, version, isBeta, language) {
   console.warn(`[extractNotes] history: ${historyPath}`);
-  console.warn(`[extractNotes] lookup version: "${version}", isBeta: ${isBeta}`);
-  return extractVersionNotes(historyPath, version, isBeta);
+  console.warn(`[extractNotes] lookup version: "${version}", isBeta: ${isBeta}, language: ${language}`);
+  return extractVersionNotes(historyPath, version, isBeta, language);
 }
 
 /**
@@ -250,6 +252,7 @@ function main() {
     console.error('  --assets-dir=./dl       已下载安装包与 .sig 的目录');
     console.error('  --history=version_history.json version_history.json 路径');
     console.error('  --beta                  标记为预览版');
+    console.error('  --lang=both             notes 语言：zh-CN / en / both（默认 both 中英双语）');
     console.error('  --notes-only            仅输出 notes 到 stdout');
     console.error('  --output=latest.json    latest.json 输出路径');
     process.exit(1);
@@ -272,7 +275,9 @@ function main() {
   console.warn(`[main] version history path: ${historyPath}`);
 
   // 1. 用正式版本号（不含 -beta 后缀）查询 version_history.json
-  const notes = extractNotes(historyPath, baseVersion, isBeta);
+  // 默认输出中英双语（--lang=zh-CN / en 可切换为单语言）
+  const language = args.lang || 'both';
+  const notes = extractNotes(historyPath, baseVersion, isBeta, language);
   if (!notes) {
     console.error(`[main] ✗ No version_history.json entry found for version "${baseVersion}".`);
     process.exit(1);

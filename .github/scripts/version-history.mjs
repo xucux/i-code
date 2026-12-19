@@ -40,13 +40,41 @@ function pickLocalized(map, language) {
   return map[language] ?? map['zh-CN'] ?? map.en ?? Object.values(map)[0] ?? '';
 }
 
+/** 双语输出时的语言顺序与标题 */
+const BILINGUAL_LANGS = [
+  { code: 'zh-CN', label: '中文' },
+  { code: 'en', label: 'English' },
+];
+
+/**
+ * 将 Markdown 中的标题整体降一级（跳过代码块），
+ * 用于双语模式下将各语言正文嵌套在语言小节标题之下
+ *
+ * @param {string} markdown
+ * @returns {string}
+ */
+function demoteHeadings(markdown) {
+  let inFence = false;
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line.replace(/^(#{1,5})(\s)/, '#$1$2');
+    })
+    .join('\n');
+}
+
 /**
  * 生成指定版本的 notes 内容（与旧 CHANGELOG 章节输出格式对齐）
  *
  * @param {string} historyPath   version_history.json 路径
  * @param {string} version       正式版本号（不含 -beta 后缀）
  * @param {boolean} isBeta       是否为预览版
- * @param {string} language      语言代码，默认 zh-CN
+ * @param {string} language      语言代码：zh-CN / en / both（both 输出中英双语），默认 zh-CN
  * @returns {string}
  */
 export function extractVersionNotes(historyPath, version, isBeta, language = 'zh-CN') {
@@ -67,21 +95,41 @@ export function extractVersionNotes(historyPath, version, isBeta, language = 'zh
     lines.push('');
   }
 
-  const title = pickLocalized(entry.title, language);
-  const content = pickLocalized(entry.content, language).trim();
-
   lines.push(`## [${entry.version}] - ${entry.date}`);
   lines.push('');
-  if (title) {
-    lines.push(`**${title}**`);
-    lines.push('');
-  }
-  if (content) {
-    lines.push(content);
+
+  // 双语模式：按语言分节输出，正文标题降一级以保持层级
+  if (language === 'both' || language === 'bilingual') {
+    const sections = [];
+    for (const { code, label } of BILINGUAL_LANGS) {
+      const title = pickLocalized(entry.title, code).trim();
+      const content = pickLocalized(entry.content, code).trim();
+      if (!title && !content) continue;
+
+      const sectionLines = [`### ${label}`, ''];
+      if (title) {
+        sectionLines.push(`**${title}**`, '');
+      }
+      if (content) {
+        sectionLines.push(demoteHeadings(content));
+      }
+      sections.push(sectionLines.join('\n').trim());
+    }
+    lines.push(sections.join('\n\n---\n\n'));
+  } else {
+    const title = pickLocalized(entry.title, language);
+    const content = pickLocalized(entry.content, language).trim();
+    if (title) {
+      lines.push(`**${title}**`);
+      lines.push('');
+    }
+    if (content) {
+      lines.push(content);
+    }
   }
 
   const result = lines.join('\n').trim();
-  console.warn(`[extractVersionNotes] extracted ${result.split('\n').length} lines for v${version}`);
+  console.warn(`[extractVersionNotes] extracted ${result.split('\n').length} lines for v${version} (language=${language})`);
   return result;
 }
 

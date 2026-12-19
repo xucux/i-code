@@ -16,6 +16,17 @@ on:
         description: 'Beta release tag, e.g. v1.2.3-beta1'
         required: true
         type: string
+      # 手动 beta 发布时可跳过部分测试以加速（正式 tag 推送始终执行完整测试）
+      skip_rust_tests:
+        description: 'Skip Rust unit tests'
+        required: false
+        default: false
+        type: boolean
+      skip_frontend_tests:
+        description: 'Skip frontend type-check and unit tests'
+        required: false
+        default: false
+        type: boolean
 
 env:
   # 禁用增量编译，保证 CI 构建可复现性
@@ -113,21 +124,35 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Install Rust
+        if: ${{ inputs.skip_rust_tests != true }}
         uses: dtolnay/rust-toolchain@stable
 
+      # 缓存 cargo 依赖与 target 目录，避免每次发版全量重编译
+      - name: Cache Rust build
+        if: ${{ inputs.skip_rust_tests != true }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: test
+
       - name: Install pnpm
+        if: ${{ inputs.skip_frontend_tests != true }}
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
+        if: ${{ inputs.skip_frontend_tests != true }}
         uses: actions/setup-node@v6
         with:
           node-version: 22
+          cache: 'pnpm'
 
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        if: ${{ inputs.skip_frontend_tests != true }}
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       # 安装 Tauri 在 Linux 平台编译运行所需的系统依赖
       - name: Install Linux dependencies
+        if: ${{ inputs.skip_rust_tests != true }}
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -138,18 +163,16 @@ jobs:
             libgtk-3-dev \
             libayatana-appindicator3-dev
 
-      # 该步骤已注释：原本用于从参考项目更新内置模型数据，目前暂不在测试阶段执行
-      # - name: Update built-in models from reference project
-      #   run: node scripts/update-models.mjs
-      #   continue-on-error: true
-
       - name: Run Rust tests
+        if: ${{ inputs.skip_rust_tests != true }}
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Run TypeScript type check
+        if: ${{ inputs.skip_frontend_tests != true }}
         run: pnpm type-check
 
       - name: Run frontend tests
+        if: ${{ inputs.skip_frontend_tests != true }}
         run: pnpm test
 
   # 跨平台构建 Tauri 安装包
@@ -198,14 +221,18 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
+          cache: 'pnpm'
 
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
-      # 打包前更新内置模型数据，失败不影响继续构建（continue-on-error）
-      - name: Update built-in models from reference project
-        run: node scripts/update-models.mjs
-        continue-on-error: true
+      # 缓存 cargo 依赖与 release 构建产物，避免每次发版全量重编译
+      # 按 target 区分 key，避免 macOS 两个架构互相覆盖缓存
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: ${{ matrix.target }}
 
       # 仅在 Linux 构建时安装系统依赖与 rpm 打包工具
       - name: Install Linux dependencies
@@ -324,14 +351,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Download all release assets
+      # 脚本只需要安装包文件名与 .sig 内容，无需下载安装包本体（体积大、耗时长）
+      # 因此仅下载 *.sig，其余产物按 release 资产列表创建空占位文件
+      - name: Download release signatures and asset names
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           TAG="${RELEASE_TAG}"
           mkdir -p dl
-          gh release download "$TAG" --dir dl --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --dir dl --pattern "*.sig" --repo "$GITHUB_REPOSITORY" \
+            || echo "::warning::No .sig assets matched in release $TAG"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+            | while IFS= read -r name; do
+                if [ -z "$name" ]; then continue; fi
+                case "$name" in
+                  *.sig|latest.json) continue ;;
+                esac
+                touch "dl/$name"
+              done
           ls -la dl || true
 
       # 根据下载的安装包与 .sig 签名文件，按平台分类生成 latest.json
