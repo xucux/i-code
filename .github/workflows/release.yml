@@ -23,7 +23,7 @@ on:
         default: false
         type: boolean
       skip_frontend_tests:
-        description: 'Skip frontend type-check and unit tests'
+        description: 'Skip frontend unit tests'
         required: false
         default: false
         type: boolean
@@ -115,7 +115,8 @@ jobs:
           generate_release_notes: false
 
   # 完整测试套件
-  # 职责：在 Ubuntu 上运行后端单元测试、前端类型检查与前端测试，作为发版前的质量关卡
+  # 职责：在 Ubuntu 上运行后端单元测试与前端单元测试，作为发版前的质量关卡
+  # 说明：TypeScript 类型检查由各平台 build 的 `pnpm build`（tsc && vite build）覆盖，此处不再重复执行
   test:
     name: Run Full Test Suite
     runs-on: ubuntu-22.04
@@ -150,26 +151,17 @@ jobs:
         if: ${{ inputs.skip_frontend_tests != true }}
         run: pnpm install --frozen-lockfile --prefer-offline
 
-      # 安装 Tauri 在 Linux 平台编译运行所需的系统依赖
+      # 缓存并安装 Tauri 在 Linux 平台编译运行所需的系统依赖
       - name: Install Linux dependencies
         if: ${{ inputs.skip_rust_tests != true }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            librsvg2-dev \
-            patchelf \
-            libssl-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: libwebkit2gtk-4.1-dev librsvg2-dev patchelf libssl-dev libgtk-3-dev libayatana-appindicator3-dev
+          version: 1.0
 
       - name: Run Rust tests
         if: ${{ inputs.skip_rust_tests != true }}
         run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      - name: Run TypeScript type check
-        if: ${{ inputs.skip_frontend_tests != true }}
-        run: pnpm type-check
 
       - name: Run frontend tests
         if: ${{ inputs.skip_frontend_tests != true }}
@@ -234,19 +226,13 @@ jobs:
           workspaces: 'src-tauri -> target'
           key: ${{ matrix.target }}
 
-      # 仅在 Linux 构建时安装系统依赖与 rpm 打包工具
+      # 仅在 Linux 构建时缓存并安装系统依赖与 rpm 打包工具
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            librsvg2-dev \
-            patchelf \
-            rpm \
-            libssl-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: libwebkit2gtk-4.1-dev librsvg2-dev patchelf rpm libssl-dev libgtk-3-dev libayatana-appindicator3-dev
+          version: 1.0
 
       # 准备 Tauri 签名私钥，支持三种输入格式：
       # 1. 已包含 untrusted comment 的完整 minisign 私钥文本
